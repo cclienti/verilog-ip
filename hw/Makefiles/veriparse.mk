@@ -133,25 +133,54 @@ preproc/%.pp: $(REPO_PATH)/%.v
 	@mkdir -p $(dir $@)
 	@$(IVERILOG) $(IVFLAGS) -E $< -o $@
 
-lower.verilower: $(VERILOWER_OUTPUTS)
+# Lowers every source on each call. A file rule from .beh.sv to .sv
+# compared mtimes, and the lowering also depends on what no mtime
+# carries: the tool version and VERILOWER_FLAGS. After a bump of either,
+# or whenever the .sv was the newer file, check.verilower failed and the
+# lower.verilower it prescribes answered "Nothing to be done". The .sv is
+# no make target at all, so nothing else can trigger a lowering either.
+#
+# One phony target per output rather than a loop in one recipe, so that
+# make -j still lowers them in parallel. An explicit rule, not a pattern
+# one: the names carry the output's directory, and a pattern without a
+# slash would be matched against the file part only.
+VERILOWER_JOBS = $(addprefix lower.verilower/,$(VERILOWER_OUTPUTS))
 
-$(VERILOWER_OUTPUTS): %.sv: %$(VERILOWER_SRC_EXT) $(VERILOWER_DEPS) | $(call veriparse-env-dep,$(VERILOWER))
-	@$(VERILOWER_FN); lower $< $@
+.PHONY: $(VERILOWER_JOBS)
 
-# Lowers each source again into a scratch directory, under the same
-# file name -- the module name is taken from it -- and compares both
-# the RTL and the state map with the committed pair.
-check.verilower: | $(call veriparse-env-dep,$(VERILOWER))
-	@$(VERILOWER_FN); fail=0; tmp=$$(mktemp -d); \
-	for out in $(VERILOWER_OUTPUTS); do \
-	  src=$${out%.sv}$(VERILOWER_SRC_EXT); fresh=$$tmp/$$(basename $$out); \
-	  if ! lower $$src $$fresh; then fail=1; continue; fi; \
-	  diff -u $$out $$fresh || fail=1; \
-	  diff -u $$out.fsm.json $$fresh.fsm.json || fail=1; \
-	done; \
+lower.verilower: $(VERILOWER_JOBS)
+
+$(VERILOWER_JOBS): | $(call veriparse-env-dep,$(VERILOWER))
+	@$(VERILOWER_FN); out=$(patsubst lower.verilower/%,%,$@); \
+	lower $${out%.sv}$(VERILOWER_SRC_EXT) $$out
+
+# Lowers each source again into a scratch directory of its own, under
+# the same file name -- the module name is taken from it -- and compares
+# both the RTL and the state map with the committed pair. One phony
+# target per output, as for lower.verilower, so make -j checks them in
+# parallel; a directory each, so two outputs sharing a file name in
+# different directories cannot overwrite each other's fresh copy. The
+# diffs are gathered and printed in one write, so that parallel jobs do
+# not interleave them line by line. make stops at the first stale file;
+# make -k reports them all.
+VERILOWER_CHECKS = $(addprefix check.verilower/,$(VERILOWER_OUTPUTS))
+
+.PHONY: $(VERILOWER_CHECKS)
+
+check.verilower: $(VERILOWER_CHECKS)
+	@echo "verilower: $(words $(VERILOWER_OUTPUTS)) committed FSM(s) up to date"
+
+$(VERILOWER_CHECKS): | $(call veriparse-env-dep,$(VERILOWER))
+	@$(VERILOWER_FN); out=$(patsubst check.verilower/%,%,$@); \
+	tmp=$$(mktemp -d); fresh=$$tmp/$$(basename $$out); \
+	if lower $${out%.sv}$(VERILOWER_SRC_EXT) $$fresh; then \
+	  d=$$({ diff -u $$out $$fresh; r=$$?; \
+	         diff -u $$out.fsm.json $$fresh.fsm.json || r=1; exit $$r; }); st=$$?; \
+	else d=; st=1; fi; \
 	rm -rf $$tmp; \
-	if [ $$fail -ne 0 ]; then echo "verilower: committed FSMs out of date, run make lower.verilower"; exit 1; fi; \
-	echo "verilower: $(words $(VERILOWER_OUTPUTS)) committed FSM(s) up to date"
+	if [ $$st -ne 0 ]; then \
+	  printf '%s\n' $${d:+"$$d"} "verilower: $$out out of date, run make lower.verilower"; exit 1; \
+	fi
 
 clean:: clean.veriparse
 
