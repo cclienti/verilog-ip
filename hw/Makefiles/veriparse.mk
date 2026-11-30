@@ -25,8 +25,10 @@ VERIPARSE_RELEASES     ?= https://github.com/cclienti/veriparse/releases/downloa
 # prerequisites expand it while the makefile is read, on every make
 # invocation, and a recursive definition re-ran both uname calls at
 # each expansion -- ten processes for a plain `make help`.
+# The machine name needs no mapping on ARM: macOS reports arm64 and
+# Linux aarch64, which are conda's osx-arm64 and linux-aarch64.
 VERIPARSE_SUBDIR       := $(shell uname -s | sed 's/^Linux$$/linux/; s/^Darwin$$/osx/')-$(shell \
-                            uname -m | sed 's/^x86_64$$/64/; s/^aarch64$$/arm64/')
+                            uname -m | sed 's/^x86_64$$/64/')
 VERIPARSE_PKG           = veriparse-$(VERIPARSE_VERSION)-$(subst -,_,$(VERIPARSE_SUBDIR))_$(VERIPARSE_BUILD)
 VERIPARSE_STAMP         = $(VERIPARSE_ENV_DIR)/conda-meta/$(VERIPARSE_PKG).json
 
