@@ -159,9 +159,20 @@ flatten.veriparse: $(VERIFLAT_OUTPUT)
 $(VERIOBF_OUTPUT): $(VERIOBF_INPUT) | $(call veriparse-env-dep,$(VERIOBF))
 	@$(VERIOBF) $(VERIPARSE_SV_FLAG) $(VERIOBF_FLAGS) --output $@ $^
 
-$(VERIFLAT_OUTPUT): $(VERIFLAT_INPUTS) | $(call veriparse-env-dep,$(VERIFLAT))
+# Flattens on every call, as lower.verilower lowers. Besides the sources,
+# the netlist depends on what no prerequisite carries: the `include'd
+# files veriflat resolves on its own, the tool version and
+# VERIFLAT_FLAGS. With the sources alone as prerequisites, an edited
+# header or a veriparse bump answered "Nothing to be done" and kept the
+# old netlist. A run takes 0.25 s for smalldiv and 0.8 s for
+# hynoc_router_5p; a dependency file from veriflat, as gcc -MD writes,
+# would cover the headers only. The obfuscated output follows, since it
+# depends on this one.
+.PHONY: veriparse.force
+
+$(VERIFLAT_OUTPUT): veriparse.force | $(call veriparse-env-dep,$(VERIFLAT))
 	@$(VERIFLAT) $(VERIPARSE_SV_FLAG) $(VERIFLAT_FLAGS) $(VERIFLAT_INC_FLAGS) \
-	    --output $@ --top-module $(TOP_MODULE) $^
+	    --output $@ --top-module $(TOP_MODULE) $(VERIFLAT_INPUTS)
 
 # Lowers every source on each call. A file rule from .beh.sv to .sv
 # compared mtimes, and the lowering also depends on what no mtime
