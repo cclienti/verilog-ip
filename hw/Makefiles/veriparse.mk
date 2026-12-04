@@ -44,15 +44,27 @@ veriparse-env-dep       = $(if $(findstring $(VERIPARSE_ENV_DIR),$1),$(VERIPARSE
 VERIFLAT_FLAGS    += --seed 0
 VERIOBF_FLAGS     += --id-length 16 --seed 0
 
-REPO_PATH	   = $(shell git rev-parse --show-toplevel)
-VERIFLAT_PP_DIR    = preproc
-
+# veriflat preprocesses the sources itself, each file as a compilation
+# unit of its own, with the include path iverilog.mk gives the
+# simulator: the directory of every source. A separate iverilog -E pass
+# into preproc/ handled .v files only, so a design holding a lowered
+# FSM, always .sv, could not be flattened.
+#
+# A SystemVerilog source makes the whole flow SystemVerilog: veriflat
+# and veriobf both reject it without --sv, and once given --sv they
+# write every port back as `input wire logic`, the .v modules' included.
+# So --sv is passed only when an input ends in .sv, and the outputs then
+# take the .sv extension, since the simulator and synthesis tools pick
+# the dialect from it. The flag is kept out of the FLAGS variables,
+# which a command line replaces.
 VERIFLAT_INPUTS    = $(ALL_TOP_FILES)
-VERIFLAT_PP        = $(subst $(REPO_PATH),$(VERIFLAT_PP_DIR),$(abspath $(VERIFLAT_INPUTS:.v=.pp)))
+VERIFLAT_INC_FLAGS = $(foreach DIR,$(VERIFLAT_INPUTS),-I$(dir $(DIR)))
+VERIPARSE_SV_FLAG  = $(if $(filter %.sv,$(VERIFLAT_INPUTS)),--sv)
+VERIPARSE_OUT_EXT  = $(if $(VERIPARSE_SV_FLAG),.sv,.v)
 
-VERIFLAT_OUTPUT    = $(TOP_MODULE)_flat.v
+VERIFLAT_OUTPUT    = $(TOP_MODULE)_flat$(VERIPARSE_OUT_EXT)
 VERIOBF_INPUT      = $(VERIFLAT_OUTPUT)
-VERIOBF_OUTPUT     = $(TOP_MODULE)_obf.v
+VERIOBF_OUTPUT     = $(TOP_MODULE)_obf$(VERIPARSE_OUT_EXT)
 
 # verilower compiles an `initial` process marked (* veriparse_fsm *)
 # into the explicit state machine. A project lists the lowered files it
@@ -145,15 +157,11 @@ obfuscate.veriparse: $(VERIOBF_OUTPUT)
 flatten.veriparse: $(VERIFLAT_OUTPUT)
 
 $(VERIOBF_OUTPUT): $(VERIOBF_INPUT) | $(call veriparse-env-dep,$(VERIOBF))
-	@$(VERIOBF) $(VERIOBF_FLAGS) --output $@ $^
+	@$(VERIOBF) $(VERIPARSE_SV_FLAG) $(VERIOBF_FLAGS) --output $@ $^
 
-$(VERIFLAT_OUTPUT): $(VERIFLAT_PP) | $(call veriparse-env-dep,$(VERIFLAT))
-	@$(VERIFLAT) $(VERIFLAT_FLAGS) --output $@ --top-module $(TOP_MODULE) $^
-
-preproc/%.pp: $(REPO_PATH)/%.v
-	@echo "Preprocessing $<"
-	@mkdir -p $(dir $@)
-	@$(IVERILOG) $(IVFLAGS) -E $< -o $@
+$(VERIFLAT_OUTPUT): $(VERIFLAT_INPUTS) | $(call veriparse-env-dep,$(VERIFLAT))
+	@$(VERIFLAT) $(VERIPARSE_SV_FLAG) $(VERIFLAT_FLAGS) $(VERIFLAT_INC_FLAGS) \
+	    --output $@ --top-module $(TOP_MODULE) $^
 
 # Lowers every source on each call. A file rule from .beh.sv to .sv
 # compared mtimes, and the lowering also depends on what no mtime
@@ -211,8 +219,11 @@ clean:: clean.veriparse
 # The lowered files are committed and stay. So does the environment,
 # shared by every project; drop it with
 # `$(MAMBA) env remove -p $(VERIPARSE_ENV_DIR)`.
+# Both extensions go, so that an output of the dialect a project no
+# longer has does not outlive it, and so does the preproc/ directory
+# the iverilog -E pass used to leave behind.
 clean.veriparse:
-	rm -rf $(VERIOBF_OUTPUT) $(VERIOBF_TESTBENCH) veriobf.log
-	rm -rf $(VERIFLAT_PP_DIR) $(VERIFLAT_OUTPUT) $(VERIFLAT_TESTBENCH) veriflat.log
+	rm -rf $(addprefix $(TOP_MODULE)_obf,.v .sv) $(VERIOBF_TESTBENCH) veriobf.log
+	rm -rf preproc $(addprefix $(TOP_MODULE)_flat,.v .sv) $(VERIFLAT_TESTBENCH) veriflat.log
 	rm -f $(addsuffix .tmp,$(VERILOWER_OUTPUTS)) $(addsuffix .new,$(VERILOWER_OUTPUTS)) \
 	      $(addsuffix .fsm.json.tmp,$(VERILOWER_OUTPUTS))
