@@ -40,8 +40,12 @@ sorted by action. The old bare names — `sim`, `trace`, `lint`,
 `verilates`, `msim-sim`, `vivado-gen-post-syn` — no longer exist.
 
 verilower output is committed: `lower.verilower` regenerates
-`<module>.sv` from `<module>.beh.sv`, `check.verilower` diffs a fresh
-lowering against it. Never hand-edit the lowered file.
+`<module>.sv` and its state map `<module>.sv.fsm.json` from
+`<module>.beh.sv`, `check.verilower` diffs a fresh lowering against
+both. Never hand-edit the lowered file. **Nothing else runs either
+target**: after editing a `.beh.sv`, `sim.iverilog`, `lint.verilator`
+and synthesis all read the old `.sv`, and pass on it, until
+`lower.verilower` runs.
 
 `clean` removes only what rebuilds in seconds. Synthesis and
 implementation results are on `distclean`, because `clean` taking a
