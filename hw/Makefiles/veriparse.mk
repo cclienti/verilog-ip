@@ -14,7 +14,7 @@ VERIPARSE_MK_DIR  := $(realpath $(dir $(lastword $(MAKEFILE_LIST))))
 # VERIFLAT, VERIOBF or VERILOWER to use another build, a development
 # checkout for instance; the environment is then never created.
 MAMBA                  ?= micromamba
-VERIPARSE_VERSION      ?= v2.0.0
+VERIPARSE_VERSION      ?= v2.2.2
 VERIPARSE_BUILD        ?= 0
 VERIPARSE_ENV_DIR      ?= $(VERIPARSE_MK_DIR)/.veriparse-env
 VERIPARSE_CHANNEL_DIR  ?= $(VERIPARSE_MK_DIR)/.veriparse-channel
@@ -81,8 +81,9 @@ VERILOWER_LICENSE ?= CERN-OHL-P-2.0
 # The tool writes both files as temporaries, and the bannered RTL is
 # assembled in a third one renamed over $2, so neither a failed run nor
 # a parallel reader ever sees a committed file truncated. The tool's
-# temporaries are tested because verilower exits 0 without writing
-# anything when the output directory does not exist.
+# temporaries are still tested: releases before v2.1.1 exit 0 without
+# writing anything when an output directory does not exist, and
+# VERILOWER may point to one.
 # The banner names the tool version as the tool reports it, which an
 # override would otherwise misstate.
 VERILOWER_FN = lower() { \
