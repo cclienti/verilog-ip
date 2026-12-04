@@ -67,6 +67,16 @@ hw/Makefiles/.veriparse-index-env/
 *.d
 
 ##################
+# veriparse
+##################
+# flatten.veriparse and obfuscate.veriparse output; .sv when a source is
+# SystemVerilog.
+**/project/*_flat.v
+**/project/*_flat.sv
+**/project/*_obf.v
+**/project/*_obf.sv
+
+##################
 # Modelsim
 ##################
 **/project/modelsim.ini
