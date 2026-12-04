@@ -41,10 +41,7 @@ sorted by action. The old bare names — `sim`, `trace`, `lint`,
 
 verilower output is committed: `lower.verilower` regenerates
 `<module>.sv` from `<module>.beh.sv`, `check.verilower` diffs a fresh
-lowering against it. Never hand-edit the lowered file. veriparse tools
-before v2.1.1 exit 0 and write nothing when the `-o` directory does not
-exist; the makefile still guards it, for a `VERILOWER` override pointing
-to an older build. From v2.1.1 they exit 1 and name the path.
+lowering against it. Never hand-edit the lowered file.
 
 `clean` removes only what rebuilds in seconds. Synthesis and
 implementation results are on `distclean`, because `clean` taking a
