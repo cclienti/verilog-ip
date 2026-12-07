@@ -21,10 +21,12 @@ VERIPARSE_SUBDIR       := $(shell uname -s | sed 's/^Linux$$/linux/; s/^Darwin$$
 VERIPARSE_PKG           = veriparse-$(VERIPARSE_VERSION)-$(subst -,_,$(VERIPARSE_SUBDIR))_$(VERIPARSE_BUILD)
 VERIPARSE_STAMP         = $(VERIPARSE_ENV_DIR)/conda-meta/$(VERIPARSE_PKG).json
 
-VERIPARSE_RUN           = $(MAMBA) run -p $(VERIPARSE_ENV_DIR)
-VERIFLAT               ?= $(VERIPARSE_RUN) veriflat
-VERIOBF                ?= $(VERIPARSE_RUN) veriobf
-VERILOWER              ?= $(VERIPARSE_RUN) verilower
+# The tools find their libraries in the environment's lib/ on their own,
+# so they run without `micromamba run`: 6 ms a call instead of 0.2 s,
+# and no lock contention when make -j starts several at once.
+VERIFLAT               ?= $(VERIPARSE_ENV_DIR)/bin/veriflat
+VERIOBF                ?= $(VERIPARSE_ENV_DIR)/bin/veriobf
+VERILOWER              ?= $(VERIPARSE_ENV_DIR)/bin/verilower
 
 # The environment, as a prerequisite of a target running $1 -- none when
 # $1 was overridden.
