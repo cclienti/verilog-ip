@@ -16,16 +16,28 @@ TESTBENCH_DEPS       ?=
 # flags turn the sub-make's output into a database dump whose `:`
 # tokens then abort rule parsing with "multiple target patterns" --
 # which is how half the targets used to vanish from <tab>.
+#
+# A dependency is a source file or a component directory holding
+# project/. One that is neither, or whose own dependencies fail, comes
+# back as MISSING:<dep>, and check-deps stops make on it: the sub-make's
+# error alone was a line in the log, and the build went on without the
+# dependency.
 get-file = $(shell \
 	     deps=$$(realpath $1); \
 	     for dep in $2; do \
 	       if [ -f $$dep ]; then \
 	         deps="$$deps $$(realpath $$dep)"; \
+	       elif [ -d $$dep/project ] && \
+	            sub=$$(MAKEFLAGS= $(MAKE) --no-print-directory -C $$dep/project eval-$3); then \
+	         deps="$$deps $$sub"; \
 	       else \
-	         deps="$$deps $$(MAKEFLAGS= $(MAKE) --no-print-directory -C $$(realpath $$dep)/project eval-$3)";\
+	         deps="$$deps MISSING:$$dep"; \
 	       fi \
 	     done; \
 	     echo "$$deps" | tr ' ' '\n' | sort -u | tr '\n' ' ')
+
+check-deps = $(if $(filter MISSING:%,$1),$(error $(patsubst MISSING:%,%,$(filter MISSING:%,$1)): \
+               neither a source file nor a component directory with a project/ that resolves))$1
 
 # Gather all module and testbench files. get-file sorts by path, and
 # both iverilog and Verilator need a package compiled before the file
@@ -40,8 +52,8 @@ get-file = $(shell \
 # per project), rather than relying on the name.
 pkg-first = $(filter %_pkg.sv,$1) $(filter-out %_pkg.sv,$1)
 
-ALL_TOP_FILES    := $(call pkg-first,$(call get-file,$(TOP_FILE),$(TOP_DEPS),ALL_TOP_FILES))
-ALL_TEST_FILES   := $(call pkg-first,$(call get-file,$(TESTBENCH_FILE),$(TESTBENCH_DEPS),ALL_TOP_FILES))
+ALL_TOP_FILES    := $(call pkg-first,$(call check-deps,$(call get-file,$(TOP_FILE),$(TOP_DEPS),ALL_TOP_FILES)))
+ALL_TEST_FILES   := $(call pkg-first,$(call check-deps,$(call get-file,$(TESTBENCH_FILE),$(TESTBENCH_DEPS),ALL_TOP_FILES)))
 ALL_SOURCE_FILES := $(call pkg-first,$(sort $(ALL_TOP_FILES) $(ALL_TEST_FILES)))
 
 
