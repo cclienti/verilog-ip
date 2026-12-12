@@ -18,15 +18,18 @@ TESTBENCH_DEPS       ?=
 # which is how half the targets used to vanish from <tab>.
 #
 # A dependency is a source file or a component directory holding
-# project/. One that is neither, or whose own dependencies fail, comes
-# back as MISSING:<dep>, and check-deps stops make on it: the sub-make's
-# error alone was a line in the log, and the build went on without the
-# dependency.
+# project/. A name with a source extension is a file and is kept even
+# while it does not exist -- verilower's outputs are listed before their
+# first lowering -- so the tool that reads it names it if it never
+# appears. Anything else must be a component; one that does not resolve,
+# or whose own dependencies fail, comes back as MISSING:<dep>, and
+# check-deps stops make on it: the sub-make's error alone was a line in
+# the log, and the build went on without the dependency.
 get-file = $(shell \
 	     deps=$$(realpath $1); \
 	     for dep in $2; do \
-	       if [ -f $$dep ]; then \
-	         deps="$$deps $$(realpath $$dep)"; \
+	       if [ -f $$dep ] || echo $$dep | grep -qE '\.s?vh?$$'; then \
+	         deps="$$deps $$(realpath -m $$dep)"; \
 	       elif [ -d $$dep/project ] && \
 	            sub=$$(MAKEFLAGS= $(MAKE) --no-print-directory -C $$dep/project eval-$3); then \
 	         deps="$$deps $$sub"; \
