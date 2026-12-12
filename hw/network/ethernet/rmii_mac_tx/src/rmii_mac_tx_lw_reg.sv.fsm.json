@@ -1,0 +1,47 @@
+{
+  "processes": [
+    {
+      "module": "rmii_mac_tx_lw_reg",
+      "state_variable": "__fsm_state",
+      "width": 3,
+      "encoding": "binary",
+      "entry": "__fsm_IDLE",
+      "reset": {
+        "signal": "srst",
+        "active_level": 1,
+        "kind": "sync",
+        "registers": ["txd", "txen", "axi_tready", "__fsm_state"]
+      },
+      "states": [
+        {"name": "__fsm_IDLE", "value": 0, "line": 83},
+        {"name": "__fsm_DEAD_DRAIN_0", "value": 1, "line": 64},
+        {"name": "__fsm_PREAMBLE_0", "value": 2, "line": 100},
+        {"name": "__fsm_PREAMBLE_1", "value": 3, "line": 104},
+        {"name": "__fsm_DATA", "value": 4, "line": 110},
+        {"name": "__fsm_DRAIN_DRAIN_1", "value": 5, "line": 64},
+        {"name": "__fsm_IFG_0", "value": 6, "line": 125},
+        {"name": "__fsm_IFG_1", "value": 7, "line": 130}
+      ],
+      "transitions": [
+        {"from": "__fsm_IDLE", "to": "__fsm_DEAD_DRAIN_0", "guard": "(axi_tvalid && axi_tuser)", "action": "axi_tready <= axi_tuser"},
+        {"from": "__fsm_IDLE", "to": "__fsm_PREAMBLE_0", "guard": "(axi_tvalid && !axi_tuser)", "action": "axi_tready <= axi_tuser; __fsm_cnt <= 6'd30"},
+        {"from": "__fsm_IDLE", "to": "__fsm_IDLE", "guard": "(!axi_tvalid)", "action": ""},
+        {"from": "__fsm_DEAD_DRAIN_0", "to": "__fsm_IFG_0", "guard": "(axi_tvalid && axi_tlast)", "action": "txd <= 2'b0; txen <= 1'b0; axi_tready <= 1'b0"},
+        {"from": "__fsm_DEAD_DRAIN_0", "to": "__fsm_DEAD_DRAIN_0", "guard": "(!(axi_tvalid && axi_tlast))", "action": "txd <= 2'b0; txen <= 1'b0"},
+        {"from": "__fsm_PREAMBLE_0", "to": "__fsm_PREAMBLE_0", "guard": "(__fsm_cnt != 6'd0)", "action": "txd <= 2'b1; txen <= 1'b1; __fsm_cnt <= __fsm_cnt - 6'd1"},
+        {"from": "__fsm_PREAMBLE_0", "to": "__fsm_PREAMBLE_1", "guard": "(!(__fsm_cnt != 6'd0))", "action": "txd <= 2'b1; txen <= 1'b1"},
+        {"from": "__fsm_PREAMBLE_1", "to": "__fsm_DATA", "guard": "", "action": "txd <= 2'b11; axi_tready <= 1'b1"},
+        {"from": "__fsm_DATA", "to": "__fsm_DRAIN_DRAIN_1", "guard": "(((!axi_tvalid || axi_tlast) || axi_tuser) && !(axi_tvalid && axi_tlast))", "action": "txd <= axi_tdata; txen <= axi_tvalid && !axi_tuser; axi_tready <= !(axi_tvalid && axi_tlast)"},
+        {"from": "__fsm_DATA", "to": "__fsm_IFG_0", "guard": "(((!axi_tvalid || axi_tlast) || axi_tuser) && !(!(axi_tvalid && axi_tlast)))", "action": "txd <= axi_tdata; txen <= axi_tvalid && !axi_tuser; axi_tready <= !(axi_tvalid && axi_tlast)"},
+        {"from": "__fsm_DATA", "to": "__fsm_DATA", "guard": "(!((!axi_tvalid || axi_tlast) || axi_tuser))", "action": "txd <= axi_tdata; txen <= axi_tvalid && !axi_tuser"},
+        {"from": "__fsm_DRAIN_DRAIN_1", "to": "__fsm_IFG_0", "guard": "(axi_tvalid && axi_tlast)", "action": "txd <= 2'b0; txen <= 1'b0; axi_tready <= 1'b0"},
+        {"from": "__fsm_DRAIN_DRAIN_1", "to": "__fsm_DRAIN_DRAIN_1", "guard": "(!(axi_tvalid && axi_tlast))", "action": "txd <= 2'b0; txen <= 1'b0"},
+        {"from": "__fsm_IFG_0", "to": "__fsm_IFG_1", "guard": "", "action": "txd <= 2'b0; txen <= 1'b0; __fsm_cnt <= 6'd46"},
+        {"from": "__fsm_IFG_1", "to": "__fsm_IFG_1", "guard": "(__fsm_cnt != 6'd0)", "action": "__fsm_cnt <= __fsm_cnt - 6'd1"},
+        {"from": "__fsm_IFG_1", "to": "__fsm_IDLE", "guard": "(!(__fsm_cnt != 6'd0))", "action": ""}
+      ],
+      "decoded_outputs": [
+      ]
+    }
+  ]
+}
