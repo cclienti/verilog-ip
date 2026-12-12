@@ -8,7 +8,7 @@ VERIPARSE_MK_DIR  := $(realpath $(dir $(lastword $(MAKEFILE_LIST))))
 # Override VERIFLAT, VERIOBF or VERILOWER to use another build; the
 # environment is then not created.
 MAMBA                  ?= micromamba
-VERIPARSE_VERSION      ?= v2.2.2
+VERIPARSE_VERSION      ?= v2.4.0
 VERIPARSE_BUILD        ?= 0
 VERIPARSE_ENV_DIR      ?= $(VERIPARSE_MK_DIR)/.veriparse-env
 VERIPARSE_CHANNEL_DIR  ?= $(VERIPARSE_MK_DIR)/.veriparse-channel
