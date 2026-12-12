@@ -30,3 +30,4 @@ include ../../../../Makefiles/wavedisp.mk
 include ../../../../Makefiles/iverilog.mk
 include ../../../../Makefiles/verilator.mk
 include ../../../../Makefiles/vivado.mk
+include ../../../../Makefiles/veriparse.mk
