@@ -175,13 +175,12 @@ module tcp_rx_parser_lw_reg (
     // tcp_rx_parser_lw_dec decodes them from the state instead.
     task automatic take(input logic idle = 1'b0, input logic payload = 1'b0,
                         input logic byte19 = 1'b0);
-        forever begin
+        do begin
             in_idle    <= idle;
             in_payload <= payload;
             at_byte19  <= byte19;
             @(posedge clock);
-            if (beat) break;
-        end
+        end while (!beat);
     endtask
 
     // Waits for the next option byte and counts it
@@ -202,11 +201,8 @@ module tcp_rx_parser_lw_reg (
         forever begin
             begin : HEADER
                 for (int i = 0; i < TCPH; i++) begin
-                    // Literal arguments: verilower v2.4.1 substitutes a
-                    // constant actual, but takes i == 0 for a dynamic one
-                    // before the loop unrolls, and gives it a register per
-                    // call site -- 38 flip-flops for take(i == 0, 1'b0,
-                    // i == TCPH - 1).
+                    // Byte 0 is taken idle, byte 19 flags the end of the
+                    // fixed header
                     if (i == 0)             take(1'b1);
                     else if (i == TCPH - 1) take(1'b0, 1'b0, 1'b1);
                     else                    take();

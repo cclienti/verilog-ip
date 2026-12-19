@@ -323,16 +323,19 @@ module tcp_rx_parser_lw_dec (input wire logic clock,
     end
     else
       case(__fsm_state)
-        __fsm_HEADER_TAKE_0: if(beat && s_axi_tlast) begin
-          len_q <= s_length;
-          hl_q <= 16'sd20;
-          struct_bad <= 1'b0;
-          mss <= 16'h0;
-          src_hi <= s_axi_tdata;
+        __fsm_HEADER_TAKE_0: if(!beat) begin
           __fsm_state <= __fsm_HEADER_TAKE_0;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            len_q <= s_length;
+            hl_q <= 16'sd20;
+            struct_bad <= 1'b0;
+            mss <= 16'h0;
+            src_hi <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             len_q <= s_length;
             hl_q <= 16'sd20;
             struct_bad <= 1'b0;
@@ -340,448 +343,445 @@ module tcp_rx_parser_lw_dec (input wire logic clock,
             src_hi <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_1;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_0;
-          end
-        __fsm_HEADER_TAKE_1: if(beat && s_axi_tlast) begin
-          src_lo <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_1: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_1;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            src_lo <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             src_lo <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_2;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_1;
-          end
-        __fsm_HEADER_TAKE_2: if(beat && s_axi_tlast) begin
-          dst_hi <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_2: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_2;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            dst_hi <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             dst_hi <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_3;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_2;
-          end
-        __fsm_HEADER_TAKE_3: if(beat && s_axi_tlast) begin
-          dst_lo <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_3: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_3;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            dst_lo <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             dst_lo <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_4;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_3;
-          end
-        __fsm_HEADER_TAKE_4: if(beat && s_axi_tlast) begin
-          seq_3 <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_4: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_4;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            seq_3 <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             seq_3 <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_5;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_4;
-          end
-        __fsm_HEADER_TAKE_5: if(beat && s_axi_tlast) begin
-          seq_2 <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_5: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_5;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            seq_2 <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             seq_2 <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_6;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_5;
-          end
-        __fsm_HEADER_TAKE_6: if(beat && s_axi_tlast) begin
-          seq_1 <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_6: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_6;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            seq_1 <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             seq_1 <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_7;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_6;
-          end
-        __fsm_HEADER_TAKE_7: if(beat && s_axi_tlast) begin
-          seq_0 <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_7: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_7;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            seq_0 <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             seq_0 <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_8;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_7;
-          end
-        __fsm_HEADER_TAKE_8: if(beat && s_axi_tlast) begin
-          ack_3 <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_8: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_8;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            ack_3 <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             ack_3 <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_9;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_8;
-          end
-        __fsm_HEADER_TAKE_9: if(beat && s_axi_tlast) begin
-          ack_2 <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_9: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_9;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            ack_2 <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             ack_2 <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_10;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_9;
-          end
-        __fsm_HEADER_TAKE_10: if(beat && s_axi_tlast) begin
-          ack_1 <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_10: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_10;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            ack_1 <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             ack_1 <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_11;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_10;
-          end
-        __fsm_HEADER_TAKE_11: if(beat && s_axi_tlast) begin
-          ack_0 <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_11: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_11;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            ack_0 <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             ack_0 <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_12;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_11;
-          end
-        __fsm_HEADER_TAKE_12: if(beat && s_axi_tlast) begin
-          hl_q <= { 10'h0, s_axi_tdata[7:4], 2'h0 };
-          if({ 10'h0, s_axi_tdata[7:4], 2'h0 } < 16'sd20 || { 10'h0, s_axi_tdata[7:4], 2'h0 } > len_q)
-            struct_bad <= 1'b1;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_12: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_12;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            hl_q <= { 10'h0, s_axi_tdata[7:4], 2'h0 };
+            if({ 10'h0, s_axi_tdata[7:4], 2'h0 } < 16'sd20 || { 10'h0, s_axi_tdata[7:4], 2'h0 } > len_q)
+              struct_bad <= 1'b1;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             hl_q <= { 10'h0, s_axi_tdata[7:4], 2'h0 };
             if({ 10'h0, s_axi_tdata[7:4], 2'h0 } < 16'sd20 || { 10'h0, s_axi_tdata[7:4], 2'h0 } > len_q)
               struct_bad <= 1'b1;
             __fsm_state <= __fsm_HEADER_TAKE_13;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_12;
-          end
-        __fsm_HEADER_TAKE_13: if(beat && s_axi_tlast) begin
-          flags <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_13: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_13;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            flags <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             flags <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_14;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_13;
-          end
-        __fsm_HEADER_TAKE_14: if(beat && s_axi_tlast) begin
-          win_hi <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_14: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_14;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            win_hi <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             win_hi <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_15;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_14;
-          end
-        __fsm_HEADER_TAKE_15: if(beat && s_axi_tlast) begin
-          win_lo <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_15: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_15;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            win_lo <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             win_lo <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_16;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_15;
-          end
-        __fsm_HEADER_TAKE_16: if(beat && s_axi_tlast) begin
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_16: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_16;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             __fsm_state <= __fsm_HEADER_TAKE_17;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_16;
-          end
-        __fsm_HEADER_TAKE_17: if(beat && s_axi_tlast) begin
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_17: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_17;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             __fsm_state <= __fsm_HEADER_TAKE_18;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_17;
-          end
-        __fsm_HEADER_TAKE_18: if(beat && s_axi_tlast) begin
-          urg_hi <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_18: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_18;
         end
         else
-          if(beat && !s_axi_tlast) begin
+          if(!(!beat) && s_axi_tlast) begin
+            urg_hi <= s_axi_tdata;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
+          end
+          else begin
             urg_hi <= s_axi_tdata;
             __fsm_state <= __fsm_HEADER_TAKE_19;
           end
-          else begin
-            __fsm_state <= __fsm_HEADER_TAKE_18;
-          end
-        __fsm_HEADER_TAKE_19: if(beat && s_axi_tlast) begin
-          urg_lo <= s_axi_tdata;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_HEADER_TAKE_19: if(!beat) begin
+          __fsm_state <= __fsm_HEADER_TAKE_19;
         end
         else
-          if((beat && !s_axi_tlast) && struct_bad) begin
+          if(!(!beat) && s_axi_tlast) begin
             urg_lo <= s_axi_tdata;
-            __fsm_state <= __fsm_DROP_TAKE_20;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else
-            if(((beat && !s_axi_tlast) && !struct_bad) && hl_q > 16'sd20) begin
+            if((!(!beat) && !s_axi_tlast) && struct_bad) begin
               urg_lo <= s_axi_tdata;
-              opt_left <= 6'(hl_q - 16'sd20);
-              __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
+              __fsm_state <= __fsm_DROP_TAKE_20;
             end
             else
-              if((((beat && !s_axi_tlast) && !struct_bad) && !(hl_q > 16'sd20)) && len_q != hl_q) begin
+              if(((!(!beat) && !s_axi_tlast) && !struct_bad) && hl_q > 16'sd20) begin
                 urg_lo <= s_axi_tdata;
-                __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+                opt_left <= 6'(hl_q - 16'sd20);
+                __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
               end
               else
-                if((((beat && !s_axi_tlast) && !struct_bad) && !(hl_q > 16'sd20)) && !(len_q != hl_q)) begin
+                if((((!(!beat) && !s_axi_tlast) && !struct_bad) && !(hl_q > 16'sd20)) && len_q != hl_q) begin
+                  urg_lo <= s_axi_tdata;
+                  __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+                end
+                else begin
                   urg_lo <= s_axi_tdata;
                   __fsm_state <= __fsm_HEADER_TAKE_0;
                 end
-                else begin
-                  __fsm_state <= __fsm_HEADER_TAKE_19;
-                end
-        __fsm_DROP_TAKE_20: if(beat && s_axi_tlast) begin
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_DROP_TAKE_20: if(!beat) begin
+          __fsm_state <= __fsm_DROP_TAKE_20;
         end
         else
-          if(beat && !s_axi_tlast) begin
-            __fsm_state <= __fsm_DROP_TAKE_20;
+          if(!(!beat) && s_axi_tlast) begin
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else begin
             __fsm_state <= __fsm_DROP_TAKE_20;
           end
-        __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21: if((beat && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
-          opt_left <= opt_left - 6'd1;
-          opt_is_mss <= s_axi_tdata == 8'h2;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21: if(!beat) begin
+          __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
         end
         else
-          if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
+          if((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
             opt_left <= opt_left - 6'd1;
             opt_is_mss <= s_axi_tdata == 8'h2;
-            __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else
-            if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
+            if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
               opt_left <= opt_left - 6'd1;
               opt_is_mss <= s_axi_tdata == 8'h2;
-              __fsm_state <= __fsm_HEADER_TAKE_0;
+              __fsm_state <= __fsm_PAYLOAD_TAKE_27;
             end
             else
-              if((beat && !(s_axi_tlast || opt_left == 6'd1)) && s_axi_tdata == 8'h0) begin
+              if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
                 opt_left <= opt_left - 6'd1;
                 opt_is_mss <= s_axi_tdata == 8'h2;
-                __fsm_state <= __fsm_OPTIONS_EOL_TAKE_OPTION_1_TAKE_22;
+                __fsm_state <= __fsm_HEADER_TAKE_0;
               end
               else
-                if(((beat && !(s_axi_tlast || opt_left == 6'd1)) && !(s_axi_tdata == 8'h0)) && s_axi_tdata != 8'h1) begin
+                if((!(!beat) && !(s_axi_tlast || opt_left == 6'd1)) && s_axi_tdata == 8'h0) begin
                   opt_left <= opt_left - 6'd1;
                   opt_is_mss <= s_axi_tdata == 8'h2;
-                  __fsm_state <= __fsm_OPTIONS_LENGTH_TAKE_OPTION_2_TAKE_23;
+                  __fsm_state <= __fsm_OPTIONS_EOL_TAKE_OPTION_1_TAKE_22;
                 end
                 else
-                  if(((beat && !(s_axi_tlast || opt_left == 6'd1)) && !(s_axi_tdata == 8'h0)) && !(s_axi_tdata != 8'h1)) begin
+                  if(((!(!beat) && !(s_axi_tlast || opt_left == 6'd1)) && !(s_axi_tdata == 8'h0)) && s_axi_tdata != 8'h1) begin
+                    opt_left <= opt_left - 6'd1;
+                    opt_is_mss <= s_axi_tdata == 8'h2;
+                    __fsm_state <= __fsm_OPTIONS_LENGTH_TAKE_OPTION_2_TAKE_23;
+                  end
+                  else begin
                     opt_left <= opt_left - 6'd1;
                     opt_is_mss <= s_axi_tdata == 8'h2;
                     __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
                   end
-                  else begin
-                    __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
-                  end
-        __fsm_OPTIONS_EOL_TAKE_OPTION_1_TAKE_22: if((beat && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
-          opt_left <= opt_left - 6'd1;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_OPTIONS_EOL_TAKE_OPTION_1_TAKE_22: if(!beat) begin
+          __fsm_state <= __fsm_OPTIONS_EOL_TAKE_OPTION_1_TAKE_22;
         end
         else
-          if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
+          if((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
             opt_left <= opt_left - 6'd1;
-            __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else
-            if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
+            if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
               opt_left <= opt_left - 6'd1;
-              __fsm_state <= __fsm_HEADER_TAKE_0;
+              __fsm_state <= __fsm_PAYLOAD_TAKE_27;
             end
             else
-              if(beat && !(s_axi_tlast || opt_left == 6'd1)) begin
+              if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
                 opt_left <= opt_left - 6'd1;
-                __fsm_state <= __fsm_OPTIONS_EOL_TAKE_OPTION_1_TAKE_22;
+                __fsm_state <= __fsm_HEADER_TAKE_0;
               end
               else begin
+                opt_left <= opt_left - 6'd1;
                 __fsm_state <= __fsm_OPTIONS_EOL_TAKE_OPTION_1_TAKE_22;
               end
-        __fsm_OPTIONS_LENGTH_TAKE_OPTION_2_TAKE_23: if((beat && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
-          opt_left <= opt_left - 6'd1;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_OPTIONS_LENGTH_TAKE_OPTION_2_TAKE_23: if(!beat) begin
+          __fsm_state <= __fsm_OPTIONS_LENGTH_TAKE_OPTION_2_TAKE_23;
         end
         else
-          if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
+          if((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
             opt_left <= opt_left - 6'd1;
-            __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else
-            if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
+            if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
               opt_left <= opt_left - 6'd1;
-              __fsm_state <= __fsm_HEADER_TAKE_0;
+              __fsm_state <= __fsm_PAYLOAD_TAKE_27;
             end
             else
-              if(((beat && !(s_axi_tlast || opt_left == 6'd1)) && opt_is_mss) && s_axi_tdata == 8'd4) begin
+              if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
                 opt_left <= opt_left - 6'd1;
-                __fsm_state <= __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_3_TAKE_24;
+                __fsm_state <= __fsm_HEADER_TAKE_0;
               end
               else
-                if((((beat && !(s_axi_tlast || opt_left == 6'd1)) && !(opt_is_mss && s_axi_tdata == 8'd4)) && s_axi_tdata >= 8'd3) && opt_skip != 8'd0) begin
+                if(((!(!beat) && !(s_axi_tlast || opt_left == 6'd1)) && opt_is_mss) && s_axi_tdata == 8'd4) begin
                   opt_left <= opt_left - 6'd1;
-                  __fsm_cnt <= opt_skip - 8'd1;
-                  __fsm_state <= __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26;
+                  __fsm_state <= __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_3_TAKE_24;
                 end
                 else
-                  if((((beat && !(s_axi_tlast || opt_left == 6'd1)) && !(opt_is_mss && s_axi_tdata == 8'd4)) && s_axi_tdata >= 8'd3) && !(opt_skip != 8'd0)) begin
+                  if((((!(!beat) && !(s_axi_tlast || opt_left == 6'd1)) && !(opt_is_mss && s_axi_tdata == 8'd4)) && s_axi_tdata >= 8'd3) && opt_skip != 8'd0) begin
                     opt_left <= opt_left - 6'd1;
-                    __fsm_cnt <= opt_skip;
-                    __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
+                    __fsm_cnt <= opt_skip - 8'd1;
+                    __fsm_state <= __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26;
                   end
                   else
-                    if(((beat && !(s_axi_tlast || opt_left == 6'd1)) && !(opt_is_mss && s_axi_tdata == 8'd4)) && !(s_axi_tdata >= 8'd3)) begin
+                    if((((!(!beat) && !(s_axi_tlast || opt_left == 6'd1)) && !(opt_is_mss && s_axi_tdata == 8'd4)) && s_axi_tdata >= 8'd3) && !(opt_skip != 8'd0)) begin
                       opt_left <= opt_left - 6'd1;
+                      __fsm_cnt <= opt_skip;
                       __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
                     end
                     else begin
-                      __fsm_state <= __fsm_OPTIONS_LENGTH_TAKE_OPTION_2_TAKE_23;
+                      opt_left <= opt_left - 6'd1;
+                      __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
                     end
-        __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_3_TAKE_24: if((beat && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
-          opt_left <= opt_left - 6'd1;
-          mss <= { s_axi_tdata, mss[7:0] };
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_3_TAKE_24: if(!beat) begin
+          __fsm_state <= __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_3_TAKE_24;
         end
         else
-          if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
+          if((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
             opt_left <= opt_left - 6'd1;
             mss <= { s_axi_tdata, mss[7:0] };
-            __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else
-            if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
+            if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
               opt_left <= opt_left - 6'd1;
               mss <= { s_axi_tdata, mss[7:0] };
-              __fsm_state <= __fsm_HEADER_TAKE_0;
+              __fsm_state <= __fsm_PAYLOAD_TAKE_27;
             end
             else
-              if(beat && !(s_axi_tlast || opt_left == 6'd1)) begin
+              if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
+                opt_left <= opt_left - 6'd1;
+                mss <= { s_axi_tdata, mss[7:0] };
+                __fsm_state <= __fsm_HEADER_TAKE_0;
+              end
+              else begin
                 opt_left <= opt_left - 6'd1;
                 mss <= { s_axi_tdata, mss[7:0] };
                 __fsm_state <= __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_4_TAKE_25;
               end
-              else begin
-                __fsm_state <= __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_3_TAKE_24;
-              end
-        __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_4_TAKE_25: if((beat && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
-          opt_left <= opt_left - 6'd1;
-          mss <= { mss[15:8], s_axi_tdata };
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_4_TAKE_25: if(!beat) begin
+          __fsm_state <= __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_4_TAKE_25;
         end
         else
-          if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
+          if((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
             opt_left <= opt_left - 6'd1;
             mss <= { mss[15:8], s_axi_tdata };
-            __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else
-            if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
+            if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
               opt_left <= opt_left - 6'd1;
               mss <= { mss[15:8], s_axi_tdata };
-              __fsm_state <= __fsm_HEADER_TAKE_0;
+              __fsm_state <= __fsm_PAYLOAD_TAKE_27;
             end
             else
-              if(beat && !(s_axi_tlast || opt_left == 6'd1)) begin
+              if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
+                opt_left <= opt_left - 6'd1;
+                mss <= { mss[15:8], s_axi_tdata };
+                __fsm_state <= __fsm_HEADER_TAKE_0;
+              end
+              else begin
                 opt_left <= opt_left - 6'd1;
                 mss <= { mss[15:8], s_axi_tdata };
                 __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
               end
-              else begin
-                __fsm_state <= __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_4_TAKE_25;
-              end
-        __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26: if((beat && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
-          opt_left <= opt_left - 6'd1;
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26: if(!beat) begin
+          __fsm_state <= __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26;
         end
         else
-          if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
+          if((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && s_axi_tlast) begin
             opt_left <= opt_left - 6'd1;
-            __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else
-            if(((beat && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
+            if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && len_q != hl_q) begin
               opt_left <= opt_left - 6'd1;
-              __fsm_state <= __fsm_HEADER_TAKE_0;
+              __fsm_state <= __fsm_PAYLOAD_TAKE_27;
             end
             else
-              if((beat && !(s_axi_tlast || opt_left == 6'd1)) && __fsm_cnt != 8'd0) begin
+              if(((!(!beat) && (s_axi_tlast || opt_left == 6'd1)) && !s_axi_tlast) && !(len_q != hl_q)) begin
                 opt_left <= opt_left - 6'd1;
-                __fsm_cnt <= __fsm_cnt - 8'd1;
-                __fsm_state <= __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26;
+                __fsm_state <= __fsm_HEADER_TAKE_0;
               end
               else
-                if((beat && !(s_axi_tlast || opt_left == 6'd1)) && !(__fsm_cnt != 8'd0)) begin
+                if((!(!beat) && !(s_axi_tlast || opt_left == 6'd1)) && __fsm_cnt != 8'd0) begin
+                  opt_left <= opt_left - 6'd1;
+                  __fsm_cnt <= __fsm_cnt - 8'd1;
+                  __fsm_state <= __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26;
+                end
+                else begin
                   opt_left <= opt_left - 6'd1;
                   __fsm_state <= __fsm_OPTIONS_TAKE_OPTION_0_TAKE_21;
                 end
-                else begin
-                  __fsm_state <= __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26;
-                end
-        __fsm_PAYLOAD_TAKE_27: if(beat && s_axi_tlast) begin
-          __fsm_state <= __fsm_HEADER_TAKE_0;
+        __fsm_PAYLOAD_TAKE_27: if(!beat) begin
+          __fsm_state <= __fsm_PAYLOAD_TAKE_27;
         end
         else
-          if(beat && !s_axi_tlast) begin
-            __fsm_state <= __fsm_PAYLOAD_TAKE_27;
+          if(!(!beat) && s_axi_tlast) begin
+            __fsm_state <= __fsm_HEADER_TAKE_0;
           end
           else begin
             __fsm_state <= __fsm_PAYLOAD_TAKE_27;
