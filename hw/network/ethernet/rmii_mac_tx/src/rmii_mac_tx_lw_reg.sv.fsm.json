@@ -13,14 +13,14 @@
         "registers": ["txd", "txen", "axi_tready", "__fsm_state"]
       },
       "states": [
-        {"name": "__fsm_IDLE", "value": 0, "line": 83},
-        {"name": "__fsm_DEAD_DRAIN_0", "value": 1, "line": 64},
-        {"name": "__fsm_PREAMBLE_0", "value": 2, "line": 100},
-        {"name": "__fsm_PREAMBLE_1", "value": 3, "line": 104},
-        {"name": "__fsm_DATA", "value": 4, "line": 110},
-        {"name": "__fsm_DRAIN_DRAIN_1", "value": 5, "line": 64},
-        {"name": "__fsm_IFG_0", "value": 6, "line": 125},
-        {"name": "__fsm_IFG_1", "value": 7, "line": 130}
+        {"name": "__fsm_IDLE", "value": 0, "line": 83, "lines": [83]},
+        {"name": "__fsm_DEAD_DRAIN_0", "value": 1, "line": 64, "lines": [64]},
+        {"name": "__fsm_PREAMBLE_0", "value": 2, "line": 100, "lines": [100]},
+        {"name": "__fsm_PREAMBLE_1", "value": 3, "line": 104, "lines": [104]},
+        {"name": "__fsm_DATA", "value": 4, "line": 110, "lines": [110]},
+        {"name": "__fsm_DRAIN_DRAIN_1", "value": 5, "line": 64, "lines": [64]},
+        {"name": "__fsm_IFG_0", "value": 6, "line": 125, "lines": [125]},
+        {"name": "__fsm_IFG_1", "value": 7, "line": 130, "lines": [130]}
       ],
       "transitions": [
         {"from": "__fsm_IDLE", "to": "__fsm_DEAD_DRAIN_0", "guard": "(axi_tvalid && axi_tuser)", "action": "axi_tready <= axi_tuser"},

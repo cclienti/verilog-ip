@@ -949,6 +949,9 @@ module tcp_rx_parser_lw_reg (input wire logic clock,
             at_byte19 <= 1'b0;
             __fsm_state <= __fsm_PAYLOAD_TAKE_27;
           end
+        default: begin
+          __fsm_state <= __fsm_HEADER_TAKE_0;
+        end
       endcase
 
   always_comb begin

@@ -786,6 +786,9 @@ module tcp_rx_parser_lw_dec (input wire logic clock,
           else begin
             __fsm_state <= __fsm_PAYLOAD_TAKE_27;
           end
+        default: begin
+          __fsm_state <= __fsm_HEADER_TAKE_0;
+        end
       endcase
 
   always_comb begin
