@@ -31,6 +31,8 @@ Arithmetic
 +--------------------------------------------------------------+----------------------------------------------+
 | `smalldiv <hw/lib/smalldiv/README.rst>`_                     | Small Constant Divider                       |
 +--------------------------------------------------------------+----------------------------------------------+
+| `seqdiv <hw/lib/seqdiv/README.rst>`_                         | Sequential Divider, radix 2^k                |
++--------------------------------------------------------------+----------------------------------------------+
 | `barrel <hw/lib/barrel/README.rst>`_                         | Barrel Shifter                               |
 +--------------------------------------------------------------+----------------------------------------------+
 
@@ -344,7 +346,9 @@ env.veriparse`` creates it on its own.
 ``verilower`` compiles an ``initial`` process marked ``(* veriparse_fsm *)`` into the explicit
 state machine. A project lists the lowered files it keeps in ``VERILOWER_OUTPUTS``; each
 ``<module>.sv`` is generated from ``<module>.beh.sv`` beside it, and both are committed, so
-simulation and synthesis need no environment:
+simulation and synthesis need no environment. An output can also name its source and its own
+flags in ``VERILOWER_SOURCE.<output>`` and ``VERILOWER_FLAGS.<output>``, to lower one source at
+several parameterizations (see ``hw/lib/seqdiv``):
 
 .. code-block:: bash
 
