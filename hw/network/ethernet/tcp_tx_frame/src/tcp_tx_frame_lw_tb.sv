@@ -18,13 +18,16 @@
 // Created       : 2026-12-19
 //-----------------------------------------------------------------------------
 // Description :
-// The hand-written tcp_tx_frame is the reference. The two variants lowered
-// by verilower from their behavioural sources -- tcp_tx_frame_lw_dec, its
-// flags decoded from the state, and tcp_tx_frame_lw_reg, its flags
-// registered -- receive the same requests, and every output bit of each is
-// compared with the reference on every cycle out of reset, the registers
-// none of them resets included: they must hold the same values through a
-// reset pulse.
+// The hand-written tcp_tx_frame is the reference. The variants lowered by
+// verilower from their behavioural sources receive the same requests:
+// tcp_tx_frame_lw_dec, its flags decoded from the state, and
+// tcp_tx_frame_lw_reg, its flags registered, count as the reference does,
+// and every output bit of each is compared with it on every cycle out of
+// reset, the registers none of them resets included: they must hold the
+// same values through a reset pulse. tcp_tx_frame_lw_unr sends the header
+// without a counter, so it is compared on what the interface defines:
+// valid, busy and tuser on every cycle, data and last while valid, and
+// pl_addr while the reference reads the payload.
 //
 // Each instance reads its payload through its own pl_addr, from the same
 // byte function of the address, so a wrong address shows as a wrong byte
@@ -69,10 +72,12 @@ module tcp_tx_frame_lw_tb;
     outs_t r;                    // reference, hand-written
     outs_t d;                    // lowered, decoded flags
     outs_t g;                    // lowered, registered flags
+    outs_t u;                    // lowered, header unrolled
 
-    // The payload byte at an address
-    function automatic logic [7:0] payload_byte(input logic [15:0] addr);
-        return addr[7:0] * 8'd151 ^ addr[15:8] ^ salt;
+    // The payload byte at an address. The salt is an argument: a port
+    // expression is evaluated again when its arguments change.
+    function automatic logic [7:0] payload_byte(input logic [15:0] addr, input logic [7:0] s);
+        return addr[7:0] * 8'd151 ^ addr[15:8] ^ s;
     endfunction
 
     always #5 clock = !clock;
@@ -82,7 +87,7 @@ module tcp_tx_frame_lw_tb;
         .dst_mac(dst_mac), .src_mac(src_mac), .ip_id(ip_id), .src_ip(src_ip), .dst_ip(dst_ip),
         .src_port(src_port), .dst_port(dst_port), .seq(seq), .ack(ack), .flags(flags),
         .window(window), .mss(mss),
-        .pl_addr(r.pl_addr), .pl_data(payload_byte(r.pl_addr)),
+        .pl_addr(r.pl_addr), .pl_data(payload_byte(r.pl_addr, salt)),
         .m_axi_tdata(r.tdata), .m_axi_tuser(r.tuser), .m_axi_tvalid(r.tvalid),
         .m_axi_tlast(r.tlast), .m_axi_tready(m_axi_tready), .busy(r.busy));
 
@@ -91,7 +96,7 @@ module tcp_tx_frame_lw_tb;
         .dst_mac(dst_mac), .src_mac(src_mac), .ip_id(ip_id), .src_ip(src_ip), .dst_ip(dst_ip),
         .src_port(src_port), .dst_port(dst_port), .seq(seq), .ack(ack), .flags(flags),
         .window(window), .mss(mss),
-        .pl_addr(d.pl_addr), .pl_data(payload_byte(d.pl_addr)),
+        .pl_addr(d.pl_addr), .pl_data(payload_byte(d.pl_addr, salt)),
         .m_axi_tdata(d.tdata), .m_axi_tuser(d.tuser), .m_axi_tvalid(d.tvalid),
         .m_axi_tlast(d.tlast), .m_axi_tready(m_axi_tready), .busy(d.busy));
 
@@ -100,9 +105,27 @@ module tcp_tx_frame_lw_tb;
         .dst_mac(dst_mac), .src_mac(src_mac), .ip_id(ip_id), .src_ip(src_ip), .dst_ip(dst_ip),
         .src_port(src_port), .dst_port(dst_port), .seq(seq), .ack(ack), .flags(flags),
         .window(window), .mss(mss),
-        .pl_addr(g.pl_addr), .pl_data(payload_byte(g.pl_addr)),
+        .pl_addr(g.pl_addr), .pl_data(payload_byte(g.pl_addr, salt)),
         .m_axi_tdata(g.tdata), .m_axi_tuser(g.tuser), .m_axi_tvalid(g.tvalid),
         .m_axi_tlast(g.tlast), .m_axi_tready(m_axi_tready), .busy(g.busy));
+
+    tcp_tx_frame_lw_unr unr_inst (
+        .clock(clock), .sreset(sreset), .start(start), .with_mss(with_mss), .pl_len(pl_len),
+        .dst_mac(dst_mac), .src_mac(src_mac), .ip_id(ip_id), .src_ip(src_ip), .dst_ip(dst_ip),
+        .src_port(src_port), .dst_port(dst_port), .seq(seq), .ack(ack), .flags(flags),
+        .window(window), .mss(mss),
+        .pl_addr(u.pl_addr), .pl_data(payload_byte(u.pl_addr, salt)),
+        .m_axi_tdata(u.tdata), .m_axi_tuser(u.tuser), .m_axi_tvalid(u.tvalid),
+        .m_axi_tlast(u.tlast), .m_axi_tready(m_axi_tready), .busy(u.busy));
+
+    // Equal on what the interface defines; @p reading when the reference
+    // reads the payload
+    function automatic bit same_contract(input outs_t a, input outs_t b, input bit reading);
+        if (a.tvalid !== b.tvalid || a.busy !== b.busy || a.tuser !== b.tuser) return 1'b0;
+        if (a.tvalid && (a.tdata !== b.tdata || a.tlast !== b.tlast)) return 1'b0;
+        if (reading && a.pl_addr !== b.pl_addr) return 1'b0;
+        return 1'b1;
+    endfunction
 
     //-------------------------------------------
     // Stimulus
@@ -153,6 +176,7 @@ module tcp_tx_frame_lw_tb;
     //-------------------------------------------
     int dec_errors = 0;          // cycles where the decoded-flag variant differs
     int reg_errors = 0;          // cycles where the registered-flag variant differs
+    int unr_errors = 0;          // cycles where the unrolled variant differs on the interface
     int errors = 0;              // total, coverage holes included
     int edges [0:3][0:3];        // reference transitions, from state x to y
     int frames = 0;              // frames the reference ended on tlast
@@ -171,6 +195,12 @@ module tcp_tx_frame_lw_tb;
                     $display("cycle %0d: lw_reg differs, ref %h, lw_reg %h", cycle, r, g);
                 reg_errors = reg_errors + 1;
             end
+            if (!same_contract(r, u, ref_inst.state == ref_inst.SUM ||
+                                     ref_inst.state == ref_inst.PAYLOAD)) begin
+                if (unr_errors < 10)
+                    $display("cycle %0d: lw_unr differs, ref %h, lw_unr %h", cycle, r, u);
+                unr_errors = unr_errors + 1;
+            end
             edges[int'(ref_inst.state)][int'(ref_inst.next_state)] += 1;
             if (r.tvalid && r.tlast && m_axi_tready) begin
                 frames         += 1;
@@ -187,11 +217,12 @@ module tcp_tx_frame_lw_tb;
         wait (cycle == CYCLES);
         $display("tcp_tx_frame_lw_tb: %0d cycles, %0d frames, %0d with MSS, %0d with payload",
                  CYCLES, frames, mss_frames, payload_frames);
-        $display("  mismatching cycles: lw_dec %0d, lw_reg %0d", dec_errors, reg_errors);
+        $display("  mismatching cycles: lw_dec %0d, lw_reg %0d, lw_unr %0d",
+                 dec_errors, reg_errors, unr_errors);
         // State 0..3: IDLE, SUM, HEADER, PAYLOAD
         $display("  exits: IDLE>SUM %0d IDLE>HDR %0d SUM>HDR %0d HDR>PL %0d HDR>IDLE %0d PL>IDLE %0d",
                  edges[0][1], edges[0][2], edges[1][2], edges[2][3], edges[2][0], edges[3][0]);
-        errors = dec_errors + reg_errors;
+        errors = dec_errors + reg_errors + unr_errors;
         holes = 0;
         if (edges[0][1] == 0 || edges[0][2] == 0 || edges[1][2] == 0 || edges[2][3] == 0 ||
             edges[2][0] == 0 || edges[3][0] == 0 || mss_frames == 0 || payload_frames == 0 ||

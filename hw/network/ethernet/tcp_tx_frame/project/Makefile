@@ -8,11 +8,13 @@ TESTBENCH_MODULE  ?= tcp_tx_frame_tb
 TESTBENCH_FILE    ?= ../src/$(TESTBENCH_MODULE).sv
 TESTBENCH_DEPS    ?= ../../tcp_model $(VERILOWER_OUTPUTS)
 
-# The same frame builder written behaviourally and lowered by verilower, in two
+# The same frame builder written behaviourally and lowered by verilower, in three
 # variants: its flags decoded from the state (lw_dec) and registered
-# (lw_reg). The hand-written tcp_tx_frame stays the design;
-# tcp_tx_frame_lw_tb runs both variants in lockstep against it.
-VERILOWER_OUTPUTS  = ../src/tcp_tx_frame_lw_dec.sv ../src/tcp_tx_frame_lw_reg.sv
+# (lw_reg), both counting header bytes, and its header unrolled, a state per
+# byte (lw_unr). The hand-written tcp_tx_frame stays the design;
+# tcp_tx_frame_lw_tb runs the variants in lockstep against it.
+VERILOWER_OUTPUTS  = ../src/tcp_tx_frame_lw_dec.sv ../src/tcp_tx_frame_lw_reg.sv \
+                     ../src/tcp_tx_frame_lw_unr.sv
 
 VIVADO_BOARDFILE  ?= tcp_tx_frame.xdc
 VIVADO_PROJECT_OOC ?= 1
