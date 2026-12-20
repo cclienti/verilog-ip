@@ -1,0 +1,51 @@
+{
+  "processes": [
+    {
+      "module": "tcp_connection_fsm_lw",
+      "state_variable": "__fsm_state",
+      "width": 3,
+      "encoding": "binary",
+      "entry": "__fsm_state_0",
+      "reset": {
+        "signal": "sreset",
+        "active_level": 1,
+        "kind": "sync",
+        "registers": ["__fsm_state"]
+      },
+      "states": [
+        {"name": "__fsm_state_0", "value": 0, "line": 75, "lines": [75]},
+        {"name": "__fsm_state_1", "value": 1, "line": 81, "lines": [81]},
+        {"name": "__fsm_state_2", "value": 2, "line": 87, "lines": [87]},
+        {"name": "__fsm_state_3", "value": 3, "line": 95, "lines": [95]},
+        {"name": "__fsm_state_4", "value": 4, "line": 103, "lines": [103]},
+        {"name": "__fsm_state_5", "value": 5, "line": 111, "lines": [111]}
+      ],
+      "transitions": [
+        {"from": "__fsm_state_0", "to": "__fsm_state_0", "guard": "(!(listen && clear_done))", "action": ""},
+        {"from": "__fsm_state_0", "to": "__fsm_state_1", "guard": "(!(!(listen && clear_done)))", "action": ""},
+        {"from": "__fsm_state_1", "to": "__fsm_state_1", "guard": "(!syn_rx)", "action": ""},
+        {"from": "__fsm_state_1", "to": "__fsm_state_2", "guard": "(!(!syn_rx))", "action": ""},
+        {"from": "__fsm_state_2", "to": "__fsm_state_2", "guard": "(!(aborted || ctl_acked))", "action": ""},
+        {"from": "__fsm_state_2", "to": "__fsm_state_0", "guard": "(!(!(aborted || ctl_acked)) && aborted)", "action": ""},
+        {"from": "__fsm_state_2", "to": "__fsm_state_3", "guard": "(!(!(aborted || ctl_acked)) && !aborted)", "action": ""},
+        {"from": "__fsm_state_3", "to": "__fsm_state_3", "guard": "(!(aborted || fin_rx))", "action": ""},
+        {"from": "__fsm_state_3", "to": "__fsm_state_0", "guard": "(!(!(aborted || fin_rx)) && aborted)", "action": ""},
+        {"from": "__fsm_state_3", "to": "__fsm_state_4", "guard": "(!(!(aborted || fin_rx)) && !aborted)", "action": ""},
+        {"from": "__fsm_state_4", "to": "__fsm_state_4", "guard": "(!(aborted || close_ready))", "action": ""},
+        {"from": "__fsm_state_4", "to": "__fsm_state_0", "guard": "(!(!(aborted || close_ready)) && aborted)", "action": ""},
+        {"from": "__fsm_state_4", "to": "__fsm_state_5", "guard": "(!(!(aborted || close_ready)) && !aborted)", "action": ""},
+        {"from": "__fsm_state_5", "to": "__fsm_state_5", "guard": "(!(aborted || ctl_acked))", "action": ""},
+        {"from": "__fsm_state_5", "to": "__fsm_state_0", "guard": "(!(!(aborted || ctl_acked)))", "action": ""}
+      ],
+      "decoded_outputs": [
+        {"signal": "clear", "values": {"__fsm_state_0": "1'b1", "__fsm_state_1": "1'b0", "__fsm_state_2": "1'b0", "__fsm_state_3": "1'b0", "__fsm_state_4": "1'b0", "__fsm_state_5": "1'b0"}},
+        {"signal": "connected", "values": {"__fsm_state_0": "1'b0", "__fsm_state_1": "1'b0", "__fsm_state_2": "1'b0", "__fsm_state_3": "1'b1", "__fsm_state_4": "1'b1", "__fsm_state_5": "1'b1"}},
+        {"signal": "fin_pending", "values": {"__fsm_state_0": "1'b0", "__fsm_state_1": "1'b0", "__fsm_state_2": "1'b0", "__fsm_state_3": "1'b0", "__fsm_state_4": "1'b0", "__fsm_state_5": "1'b1"}},
+        {"signal": "listening", "values": {"__fsm_state_0": "1'b0", "__fsm_state_1": "1'b1", "__fsm_state_2": "1'b0", "__fsm_state_3": "1'b0", "__fsm_state_4": "1'b0", "__fsm_state_5": "1'b0"}},
+        {"signal": "rx_open", "values": {"__fsm_state_0": "1'b0", "__fsm_state_1": "1'b0", "__fsm_state_2": "1'b0", "__fsm_state_3": "1'b1", "__fsm_state_4": "1'b0", "__fsm_state_5": "1'b0"}},
+        {"signal": "syn_ack_pending", "values": {"__fsm_state_0": "1'b0", "__fsm_state_1": "1'b0", "__fsm_state_2": "1'b1", "__fsm_state_3": "1'b0", "__fsm_state_4": "1'b0", "__fsm_state_5": "1'b0"}},
+        {"signal": "tx_open", "values": {"__fsm_state_0": "1'b0", "__fsm_state_1": "1'b0", "__fsm_state_2": "1'b0", "__fsm_state_3": "1'b1", "__fsm_state_4": "1'b1", "__fsm_state_5": "1'b0"}}
+      ]
+    }
+  ]
+}
