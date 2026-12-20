@@ -1,0 +1,30 @@
+{
+  "processes": [
+    {
+      "module": "seqdiv_lw_roll",
+      "state_variable": "__fsm_state",
+      "width": 1,
+      "encoding": "binary",
+      "entry": "__fsm_state_0",
+      "reset": {
+        "signal": "sreset",
+        "active_level": 1,
+        "kind": "sync",
+        "registers": ["done", "__fsm_state"]
+      },
+      "states": [
+        {"name": "__fsm_state_0", "value": 0, "line": 86, "lines": [86]},
+        {"name": "__fsm_state_1", "value": 1, "line": 97, "lines": [97]}
+      ],
+      "transitions": [
+        {"from": "__fsm_state_0", "to": "__fsm_state_0", "guard": "(!start)", "action": "done <= 1'b0"},
+        {"from": "__fsm_state_0", "to": "__fsm_state_1", "guard": "(!(!start))", "action": "done <= 1'b0; quo <= dividend; rem <= '0; dsr <= divisor; i <= 0"},
+        {"from": "__fsm_state_1", "to": "__fsm_state_1", "guard": "(unsigned'(5'(i + 1)) < 16)", "action": "quo <= quo_n; rem <= rem_n; i <= i + 1"},
+        {"from": "__fsm_state_1", "to": "__fsm_state_0", "guard": "(!(unsigned'(5'(i + 1)) < 16))", "action": "quo <= quo_n; rem <= rem_n; i <= i + 1; done <= 1'b1"}
+      ],
+      "decoded_outputs": [
+        {"signal": "busy", "values": {"__fsm_state_0": "1'b0", "__fsm_state_1": "1'b1"}}
+      ]
+    }
+  ]
+}
