@@ -1,0 +1,40 @@
+{
+  "processes": [
+    {
+      "module": "tcp_tx_frame_lw_dec",
+      "state_variable": "__fsm_state",
+      "width": 2,
+      "encoding": "binary",
+      "entry": "__fsm_STEP_0",
+      "reset": {
+        "signal": "sreset",
+        "active_level": 1,
+        "kind": "sync",
+        "registers": ["cnt", "data_sum_q", "__fsm_state"]
+      },
+      "states": [
+        {"name": "__fsm_STEP_0", "value": 0, "line": 216, "lines": [216]},
+        {"name": "__fsm_STEP_1", "value": 1, "line": 216, "lines": [216]},
+        {"name": "__fsm_STEP_2", "value": 2, "line": 216, "lines": [216]},
+        {"name": "__fsm_STEP_3", "value": 3, "line": 216, "lines": [216]}
+      ],
+      "transitions": [
+        {"from": "__fsm_STEP_0", "to": "__fsm_STEP_0", "guard": "(!start)", "action": ""},
+        {"from": "__fsm_STEP_0", "to": "__fsm_STEP_1", "guard": "(!(!start) && pl_len != 16'd0)", "action": "with_mss_q <= with_mss; pl_len_q <= pl_len; dst_mac_q <= dst_mac; src_mac_q <= src_mac; ip_id_q <= ip_id; src_ip_q <= src_ip; dst_ip_q <= dst_ip; src_port_q <= src_port; dst_port_q <= dst_port; seq_q <= seq; ack_q <= ack; flags_q <= flags; window_q <= window; mss_q <= mss; cnt <= 16'd0; data_sum_q <= 32'h0"},
+        {"from": "__fsm_STEP_0", "to": "__fsm_STEP_2", "guard": "(!(!start) && !(pl_len != 16'd0))", "action": "with_mss_q <= with_mss; pl_len_q <= pl_len; dst_mac_q <= dst_mac; src_mac_q <= src_mac; ip_id_q <= ip_id; src_ip_q <= src_ip; dst_ip_q <= dst_ip; src_port_q <= src_port; dst_port_q <= dst_port; seq_q <= seq; ack_q <= ack; flags_q <= flags; window_q <= window; mss_q <= mss; cnt <= 16'd0; data_sum_q <= 32'h0"},
+        {"from": "__fsm_STEP_1", "to": "__fsm_STEP_1", "guard": "(!sum_last)", "action": "if(cnt[0] == 1'b0)\n  data_sum_q <= data_sum_q + { 16'h0, pl_data, 8'h0 };\nelse\n  data_sum_q <= data_sum_q + { 24'h0, pl_data }; if(sum_last)\n  cnt <= 16'd0;\nelse\n  cnt <= cnt + 16'd1"},
+        {"from": "__fsm_STEP_1", "to": "__fsm_STEP_2", "guard": "(!(!sum_last))", "action": "if(cnt[0] == 1'b0)\n  data_sum_q <= data_sum_q + { 16'h0, pl_data, 8'h0 };\nelse\n  data_sum_q <= data_sum_q + { 24'h0, pl_data }; if(sum_last)\n  cnt <= 16'd0;\nelse\n  cnt <= cnt + 16'd1"},
+        {"from": "__fsm_STEP_2", "to": "__fsm_STEP_2", "guard": "(!(beat && cnt == hdr_bytes - 16'd1))", "action": "if(beat) begin\n  if(hdr_last)\n    cnt <= 16'd0;\n  else\n    cnt <= cnt + 16'd1;\nend"},
+        {"from": "__fsm_STEP_2", "to": "__fsm_STEP_3", "guard": "(!(!(beat && cnt == hdr_bytes - 16'd1)) && pl_len_q != 16'd0)", "action": "if(beat) begin\n  if(hdr_last)\n    cnt <= 16'd0;\n  else\n    cnt <= cnt + 16'd1;\nend"},
+        {"from": "__fsm_STEP_2", "to": "__fsm_STEP_0", "guard": "(!(!(beat && cnt == hdr_bytes - 16'd1)) && !(pl_len_q != 16'd0))", "action": "if(beat) begin\n  if(hdr_last)\n    cnt <= 16'd0;\n  else\n    cnt <= cnt + 16'd1;\nend"},
+        {"from": "__fsm_STEP_3", "to": "__fsm_STEP_3", "guard": "(!(beat && pay_last))", "action": "if(beat) begin\n  if(pay_last)\n    cnt <= 16'd0;\n  else\n    cnt <= cnt + 16'd1;\nend"},
+        {"from": "__fsm_STEP_3", "to": "__fsm_STEP_0", "guard": "(!(!(beat && pay_last)))", "action": "if(beat) begin\n  if(pay_last)\n    cnt <= 16'd0;\n  else\n    cnt <= cnt + 16'd1;\nend"}
+      ],
+      "decoded_outputs": [
+        {"signal": "in_header", "values": {"__fsm_STEP_0": "1'b0", "__fsm_STEP_1": "1'b0", "__fsm_STEP_2": "1'b1", "__fsm_STEP_3": "1'b0"}},
+        {"signal": "in_payload", "values": {"__fsm_STEP_0": "1'b0", "__fsm_STEP_1": "1'b0", "__fsm_STEP_2": "1'b0", "__fsm_STEP_3": "1'b1"}},
+        {"signal": "in_sum", "values": {"__fsm_STEP_0": "1'b0", "__fsm_STEP_1": "1'b1", "__fsm_STEP_2": "1'b0", "__fsm_STEP_3": "1'b0"}}
+      ]
+    }
+  ]
+}
