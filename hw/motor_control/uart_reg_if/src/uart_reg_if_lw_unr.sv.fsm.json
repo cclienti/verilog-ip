@@ -1,0 +1,78 @@
+{
+  "processes": [
+    {
+      "module": "uart_reg_if_lw_unr",
+      "state_variable": "__fsm_state",
+      "width": 5,
+      "encoding": "binary",
+      "entry": "__fsm_state_0",
+      "reset": {
+        "signal": "srst",
+        "active_level": 1,
+        "kind": "sync",
+        "registers": ["__fsm_state"]
+      },
+      "states": [
+        {"name": "__fsm_state_0", "value": 0, "line": 228, "lines": [228]},
+        {"name": "__fsm_WAIT_BYTE_0", "value": 1, "line": 219, "lines": [219]},
+        {"name": "__fsm_state_2", "value": 2, "line": 234, "lines": [234]},
+        {"name": "__fsm_WAIT_BYTE_1", "value": 3, "line": 219, "lines": [219]},
+        {"name": "__fsm_state_4", "value": 4, "line": 244, "lines": [244]},
+        {"name": "__fsm_state_5", "value": 5, "line": 248, "lines": [248]},
+        {"name": "__fsm_state_6", "value": 6, "line": 244, "lines": [244]},
+        {"name": "__fsm_state_7", "value": 7, "line": 248, "lines": [248]},
+        {"name": "__fsm_state_8", "value": 8, "line": 244, "lines": [244]},
+        {"name": "__fsm_state_9", "value": 9, "line": 248, "lines": [248]},
+        {"name": "__fsm_state_10", "value": 10, "line": 244, "lines": [244]},
+        {"name": "__fsm_WAIT_BYTE_2", "value": 11, "line": 219, "lines": [219]},
+        {"name": "__fsm_state_12", "value": 12, "line": 258, "lines": [258]},
+        {"name": "__fsm_WAIT_BYTE_3", "value": 13, "line": 219, "lines": [219]},
+        {"name": "__fsm_state_14", "value": 14, "line": 258, "lines": [258]},
+        {"name": "__fsm_WAIT_BYTE_4", "value": 15, "line": 219, "lines": [219]},
+        {"name": "__fsm_state_16", "value": 16, "line": 258, "lines": [258]},
+        {"name": "__fsm_WAIT_BYTE_5", "value": 17, "line": 219, "lines": [219]},
+        {"name": "__fsm_state_18", "value": 18, "line": 258, "lines": [258]}
+      ],
+      "transitions": [
+        {"from": "__fsm_state_0", "to": "__fsm_state_0", "guard": "(!(uart_rx_value_ready && uart_rx_value == \"S\"))", "action": ""},
+        {"from": "__fsm_state_0", "to": "__fsm_WAIT_BYTE_0", "guard": "(!(!(uart_rx_value_ready && uart_rx_value == \"S\")))", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_0", "to": "__fsm_WAIT_BYTE_0", "guard": "(!uart_rx_value_ready)", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_0", "to": "__fsm_state_2", "guard": "(!(!uart_rx_value_ready))", "action": ""},
+        {"from": "__fsm_state_2", "to": "__fsm_WAIT_BYTE_1", "guard": "", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_1", "to": "__fsm_WAIT_BYTE_1", "guard": "(!uart_rx_value_ready)", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_1", "to": "__fsm_state_4", "guard": "(!(!uart_rx_value_ready) && uart_rx_value == \"R\")", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_1", "to": "__fsm_WAIT_BYTE_2", "guard": "((!(!uart_rx_value_ready) && !(uart_rx_value == \"R\")) && uart_rx_value == \"W\")", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_1", "to": "__fsm_state_0", "guard": "((!(!uart_rx_value_ready) && !(uart_rx_value == \"R\")) && !(uart_rx_value == \"W\"))", "action": ""},
+        {"from": "__fsm_state_4", "to": "__fsm_state_5", "guard": "", "action": ""},
+        {"from": "__fsm_state_5", "to": "__fsm_state_5", "guard": "(!uart_tx_value_done)", "action": ""},
+        {"from": "__fsm_state_5", "to": "__fsm_state_6", "guard": "(!(!uart_tx_value_done))", "action": ""},
+        {"from": "__fsm_state_6", "to": "__fsm_state_7", "guard": "", "action": ""},
+        {"from": "__fsm_state_7", "to": "__fsm_state_7", "guard": "(!uart_tx_value_done)", "action": ""},
+        {"from": "__fsm_state_7", "to": "__fsm_state_8", "guard": "(!(!uart_tx_value_done))", "action": ""},
+        {"from": "__fsm_state_8", "to": "__fsm_state_9", "guard": "", "action": ""},
+        {"from": "__fsm_state_9", "to": "__fsm_state_9", "guard": "(!uart_tx_value_done)", "action": ""},
+        {"from": "__fsm_state_9", "to": "__fsm_state_10", "guard": "(!(!uart_tx_value_done))", "action": ""},
+        {"from": "__fsm_state_10", "to": "__fsm_state_0", "guard": "", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_2", "to": "__fsm_WAIT_BYTE_2", "guard": "(!uart_rx_value_ready)", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_2", "to": "__fsm_state_12", "guard": "(!(!uart_rx_value_ready))", "action": ""},
+        {"from": "__fsm_state_12", "to": "__fsm_WAIT_BYTE_3", "guard": "", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_3", "to": "__fsm_WAIT_BYTE_3", "guard": "(!uart_rx_value_ready)", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_3", "to": "__fsm_state_14", "guard": "(!(!uart_rx_value_ready))", "action": ""},
+        {"from": "__fsm_state_14", "to": "__fsm_WAIT_BYTE_4", "guard": "", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_4", "to": "__fsm_WAIT_BYTE_4", "guard": "(!uart_rx_value_ready)", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_4", "to": "__fsm_state_16", "guard": "(!(!uart_rx_value_ready))", "action": ""},
+        {"from": "__fsm_state_16", "to": "__fsm_WAIT_BYTE_5", "guard": "", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_5", "to": "__fsm_WAIT_BYTE_5", "guard": "(!uart_rx_value_ready)", "action": ""},
+        {"from": "__fsm_WAIT_BYTE_5", "to": "__fsm_state_18", "guard": "(!(!uart_rx_value_ready))", "action": ""},
+        {"from": "__fsm_state_18", "to": "__fsm_state_0", "guard": "", "action": ""}
+      ],
+      "decoded_outputs": [
+        {"signal": "byte_counter", "values": {"__fsm_state_0": "2'(32'sd0)", "__fsm_WAIT_BYTE_0": "2'(32'sd0)", "__fsm_state_2": "2'(32'sd0)", "__fsm_WAIT_BYTE_1": "2'(32'sd0)", "__fsm_state_4": "2'(32'sd0)", "__fsm_state_5": "2'(32'sd1)", "__fsm_state_6": "2'(32'sd1)", "__fsm_state_7": "2'(32'sd2)", "__fsm_state_8": "2'(32'sd2)", "__fsm_state_9": "2'(32'sd3)", "__fsm_state_10": "2'(32'sd3)", "__fsm_WAIT_BYTE_2": "2'(32'sd0)", "__fsm_state_12": "2'(32'sd0)", "__fsm_WAIT_BYTE_3": "2'(32'sd1)", "__fsm_state_14": "2'(32'sd1)", "__fsm_WAIT_BYTE_4": "2'(32'sd2)", "__fsm_state_16": "2'(32'sd2)", "__fsm_WAIT_BYTE_5": "2'(32'sd3)", "__fsm_state_18": "2'(32'sd3)"}},
+        {"signal": "byte_counter_reset", "values": {"__fsm_state_0": "1'b0", "__fsm_WAIT_BYTE_0": "1'b0", "__fsm_state_2": "1'b1", "__fsm_WAIT_BYTE_1": "1'b0", "__fsm_state_4": "1'b0", "__fsm_state_5": "1'b0", "__fsm_state_6": "1'b0", "__fsm_state_7": "1'b0", "__fsm_state_8": "1'b0", "__fsm_state_9": "1'b0", "__fsm_state_10": "1'b0", "__fsm_WAIT_BYTE_2": "1'b0", "__fsm_state_12": "1'b0", "__fsm_WAIT_BYTE_3": "1'b0", "__fsm_state_14": "1'b0", "__fsm_WAIT_BYTE_4": "1'b0", "__fsm_state_16": "1'b0", "__fsm_WAIT_BYTE_5": "1'b0", "__fsm_state_18": "1'b0"}},
+        {"signal": "reg_array_idx_enable", "values": {"__fsm_state_0": "1'b0", "__fsm_WAIT_BYTE_0": "1'b0", "__fsm_state_2": "1'b1", "__fsm_WAIT_BYTE_1": "1'b0", "__fsm_state_4": "1'b0", "__fsm_state_5": "1'b0", "__fsm_state_6": "1'b0", "__fsm_state_7": "1'b0", "__fsm_state_8": "1'b0", "__fsm_state_9": "1'b0", "__fsm_state_10": "1'b0", "__fsm_WAIT_BYTE_2": "1'b0", "__fsm_state_12": "1'b0", "__fsm_WAIT_BYTE_3": "1'b0", "__fsm_state_14": "1'b0", "__fsm_WAIT_BYTE_4": "1'b0", "__fsm_state_16": "1'b0", "__fsm_WAIT_BYTE_5": "1'b0", "__fsm_state_18": "1'b0"}},
+        {"signal": "reg_array_write", "values": {"__fsm_state_0": "1'b0", "__fsm_WAIT_BYTE_0": "1'b0", "__fsm_state_2": "1'b0", "__fsm_WAIT_BYTE_1": "1'b0", "__fsm_state_4": "1'b0", "__fsm_state_5": "1'b0", "__fsm_state_6": "1'b0", "__fsm_state_7": "1'b0", "__fsm_state_8": "1'b0", "__fsm_state_9": "1'b0", "__fsm_state_10": "1'b0", "__fsm_WAIT_BYTE_2": "1'b0", "__fsm_state_12": "1'b1", "__fsm_WAIT_BYTE_3": "1'b0", "__fsm_state_14": "1'b1", "__fsm_WAIT_BYTE_4": "1'b0", "__fsm_state_16": "1'b1", "__fsm_WAIT_BYTE_5": "1'b0", "__fsm_state_18": "1'b1"}},
+        {"signal": "uart_tx_value_write_comb", "values": {"__fsm_state_0": "1'b0", "__fsm_WAIT_BYTE_0": "1'b0", "__fsm_state_2": "1'b0", "__fsm_WAIT_BYTE_1": "1'b0", "__fsm_state_4": "1'b1", "__fsm_state_5": "1'b0", "__fsm_state_6": "1'b1", "__fsm_state_7": "1'b0", "__fsm_state_8": "1'b1", "__fsm_state_9": "1'b0", "__fsm_state_10": "1'b1", "__fsm_WAIT_BYTE_2": "1'b0", "__fsm_state_12": "1'b0", "__fsm_WAIT_BYTE_3": "1'b0", "__fsm_state_14": "1'b0", "__fsm_WAIT_BYTE_4": "1'b0", "__fsm_state_16": "1'b0", "__fsm_WAIT_BYTE_5": "1'b0", "__fsm_state_18": "1'b0"}}
+      ]
+    }
+  ]
+}
