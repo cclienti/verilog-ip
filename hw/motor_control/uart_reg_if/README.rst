@@ -32,19 +32,19 @@ NUM_REGISTERS        8               Number of registers in the register array
 Signals
 -------
 
-=======================  ===========  =============================================  =====================================================
+=======================  ============ =============================================  =====================================================
 Name                     I/O type     Range                                          Description
-=======================  ===========  =============================================  =====================================================
-clock                    input wire   1                                              System clock
-srst                     input wire   1                                              Synchronous reset, active high
-uart_rx_value            input wire   [7:0]                                          Received byte from UART RX
-uart_rx_value_ready      input wire   1                                              Received byte valid strobe
-uart_tx_value            output reg   [7:0]                                          Byte to send via UART TX
-uart_tx_value_write      output reg   1                                              Write strobe for UART TX
-uart_tx_value_done       input wire   1                                              UART TX done flag
-value_in                 input wire   [NUM_REGISTERS-1:0][NUM_BYTES_PER_REG-1:0]    Register readback inputs (connect to value_out)
-value_out                output wire  [NUM_REGISTERS-1:0][NUM_BYTES_PER_REG-1:0]    Register outputs
-=======================  ===========  =============================================  =====================================================
+=======================  ============ =============================================  =====================================================
+clock                    input logic  1                                              System clock
+srst                     input logic  1                                              Synchronous reset, active high
+uart_rx_value            input logic  [7:0]                                          Received byte from UART RX
+uart_rx_value_ready      input logic  1                                              Received byte valid strobe
+uart_tx_value            output logic [7:0]                                          Byte to send via UART TX
+uart_tx_value_write      output logic 1                                              Write strobe for UART TX
+uart_tx_value_done       input logic  1                                              UART TX done flag
+value_in                 input logic  [NUM_REGISTERS-1:0][NUM_BYTES_PER_REG-1:0]    Register readback inputs (connect to value_out)
+value_out                output logic [NUM_REGISTERS-1:0][NUM_BYTES_PER_REG-1:0]    Register outputs
+=======================  ============ =============================================  =====================================================
 
 **Note:** Connect ``value_in[j]`` to ``value_out[j]`` for each register to allow readback of
 written values.
