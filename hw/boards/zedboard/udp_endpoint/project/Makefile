@@ -10,8 +10,8 @@ TESTBENCH_DEPS    ?=
 
 # A board project, not an OOC block: full pin constraints, and
 # impl.vivado writes zedboard_udp_endpoint.bit next to its reports.
-# The repo-wide VIVADO_SYNTH_OPTIONS default carries -no_iobuf for the
-# OOC module runs; a bitstream needs real IO buffers, so drop it here
+# The repo-wide VIVADO_SYNTH_OPTIONS default is out-of-context, for the
+# module runs; a bitstream needs real IO buffers, so drop the mode here
 VIVADO_BOARDFILE     ?= zedboard_udp_endpoint.xdc
 VIVADO_PROJECT_OOC   ?= 0
 VIVADO_BITSTREAM     ?= 1

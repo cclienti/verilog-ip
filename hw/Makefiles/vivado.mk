@@ -26,7 +26,7 @@ GLBL_SRC           := $(VIVADO_INSTALL_DIR)/data/verilog/src/glbl.v
 VIVADO_TOP_MODULE      ?= $(TOP_MODULE)
 VIVADO_PROJECT_NAME    ?= $(VIVADO_TOP_MODULE)
 VIVADO_PART            ?= "xc7z020clg484-1"
-VIVADO_SYNTH_OPTIONS   ?= -flatten_hierarchy full -no_iobuf
+VIVADO_SYNTH_OPTIONS   ?= -flatten_hierarchy full -mode out_of_context
 
 # Anchored to this makefile's own location rather than a depth-relative
 # path: projects include vivado.mk from three levels down (hw/lib) or
@@ -38,8 +38,9 @@ VIVADO_BOARDFILE       ?= $(abspath $(VIVADO_MK_DIR)../boards/zedboard/zedboard.
 
 # Set to 1 for module-level (out-of-context) projects: synth_1 runs with
 # -mode out_of_context, so no IOBUFs are inserted and implementation does
-# not require pin placement (the project-mode equivalent of -no_iobuf,
-# which only applies to the non-project vivado-gen-* targets).
+# not require pin placement. The project-mode equivalent of the default
+# VIVADO_SYNTH_OPTIONS, which only applies to the non-project
+# vivado-gen-* targets.
 VIVADO_PROJECT_OOC     ?= 0
 
 # Set to 1 on board-level projects: impl.vivado also writes

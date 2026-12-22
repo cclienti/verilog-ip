@@ -165,7 +165,7 @@ export LD_LIBRARY_PATH=$HOME/.local/vivado-libs:$LD_LIBRARY_PATH
 source $HOME/Xilinx/2026.1/Vivado/settings64.sh
 cd hw/lib/<component>/project
 make impl.vivado VIVADO_PART="xc7z020clg484-1" \
-     VIVADO_SYNTH_OPTIONS='"-flatten_hierarchy full -no_iobuf -generic ADRREG=1"'
+     VIVADO_SYNTH_OPTIONS='"-flatten_hierarchy full -mode out_of_context -generic ADRREG=1"'
 ```
 
 Reports in `project/vivado-post-impl/post_impl_{timing,util}.rpt` — `Setup :`
@@ -209,7 +209,7 @@ confident fixes here went to a command that was not the one failing.
 Licensed and installed parts: `xc7z020clg484-1` (z7020-1),
 `xc7k160tfbg484-2` (k160-2), `xcku5p-ffvb676-2-e` (ku5p-2).
 
-Reading the numbers: out-of-context, 5 ns, `-no_iobuf`, no I/O delays, so
+Reading the numbers: out-of-context, 5 ns, no I/O buffers or delays, so
 about 1 ns of any critical path is an unconstrained-port artefact.
 Compare configurations against each other, never against an absolute
 budget. LUT counts are stable run to run; slacks within a few tens of
