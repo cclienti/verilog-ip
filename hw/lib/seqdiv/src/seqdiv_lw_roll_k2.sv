@@ -60,6 +60,7 @@ module seqdiv_lw_roll_k2 (input wire logic clock,
   assign remainder = rem;
   localparam [0:0] __fsm_state_0 = 1'd0;
   localparam [0:0] __fsm_state_1 = 1'd1;
+  (* fsm_encoding = "none" *)
   logic [0:0] __fsm_state;
 
   always_comb

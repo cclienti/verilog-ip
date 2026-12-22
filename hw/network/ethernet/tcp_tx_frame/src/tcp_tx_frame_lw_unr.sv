@@ -282,6 +282,7 @@ module tcp_tx_frame_lw_unr (input wire logic clock,
   localparam [5:0] __fsm_STEP_58 = 6'd58;
   localparam [5:0] __fsm_STEP_59 = 6'd59;
   localparam [5:0] __fsm_STEP_60 = 6'd60;
+  (* fsm_encoding = "none" *)
   logic [5:0] __fsm_state;
 
   always_comb

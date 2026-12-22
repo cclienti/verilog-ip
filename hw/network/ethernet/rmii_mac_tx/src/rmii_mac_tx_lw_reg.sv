@@ -33,6 +33,7 @@ module rmii_mac_tx_lw_reg (input wire logic clock,
   localparam [2:0] __fsm_DRAIN_DRAIN_1 = 3'd5;
   localparam [2:0] __fsm_IFG_0 = 3'd6;
   localparam [2:0] __fsm_IFG_1 = 3'd7;
+  (* fsm_encoding = "none" *)
   logic [2:0] __fsm_state;
 
   always_ff @(posedge clock)

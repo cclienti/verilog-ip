@@ -136,6 +136,7 @@ module axi_stream_eth_arp_lw_unr (input wire logic clock,
   localparam [6:0] __fsm_state_68 = 7'd68;
   localparam [6:0] __fsm_state_69 = 7'd69;
   localparam [6:0] __fsm_state_70 = 7'd70;
+  (* fsm_encoding = "none" *)
   logic [6:0] __fsm_state;
 
   always_comb

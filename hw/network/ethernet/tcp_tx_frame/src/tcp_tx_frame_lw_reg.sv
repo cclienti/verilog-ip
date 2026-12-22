@@ -230,6 +230,7 @@ module tcp_tx_frame_lw_reg (input wire logic clock,
   localparam [1:0] __fsm_STEP_1 = 2'd1;
   localparam [1:0] __fsm_STEP_2 = 2'd2;
   localparam [1:0] __fsm_STEP_3 = 2'd3;
+  (* fsm_encoding = "none" *)
   logic [1:0] __fsm_state;
 
   always_ff @(posedge clock)

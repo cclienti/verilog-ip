@@ -140,6 +140,7 @@ module axi_stream_eth_arp_wide_lw_w32 (input wire logic clock,
   localparam [4:0] __fsm_state_16 = 5'd16;
   localparam [4:0] __fsm_state_17 = 5'd17;
   localparam [4:0] __fsm_state_18 = 5'd18;
+  (* fsm_encoding = "none" *)
   logic [4:0] __fsm_state;
 
   always_comb

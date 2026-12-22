@@ -74,6 +74,7 @@ module axi_stream_eth_arp_lw_roll (input wire logic clock,
   localparam [1:0] __fsm_RECEIVE_0 = 2'd0;
   localparam [1:0] __fsm_RECEIVE_1 = 2'd1;
   localparam [1:0] __fsm_state_2 = 2'd2;
+  (* fsm_encoding = "none" *)
   logic [1:0] __fsm_state;
 
   always_comb

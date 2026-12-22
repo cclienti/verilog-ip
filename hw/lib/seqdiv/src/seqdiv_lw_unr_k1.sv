@@ -65,6 +65,7 @@ module seqdiv_lw_unr_k1 (input wire logic clock,
   localparam [4:0] __fsm_state_14 = 5'd14;
   localparam [4:0] __fsm_state_15 = 5'd15;
   localparam [4:0] __fsm_state_16 = 5'd16;
+  (* fsm_encoding = "none" *)
   logic [4:0] __fsm_state;
 
   always_comb

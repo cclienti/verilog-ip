@@ -157,6 +157,7 @@ module tcp_rx_parser_lw_reg (input wire logic clock,
   localparam [4:0] __fsm_OPTIONS_LENGTH_MSS_TAKE_OPTION_4_TAKE_25 = 5'd25;
   localparam [4:0] __fsm_OPTIONS_LENGTH_SKIP_TAKE_OPTION_5_TAKE_26 = 5'd26;
   localparam [4:0] __fsm_PAYLOAD_TAKE_27 = 5'd27;
+  (* fsm_encoding = "none" *)
   logic [4:0] __fsm_state;
 
   always_ff @(posedge clock)

@@ -478,6 +478,7 @@ module uart_reg_if_lw (input wire logic clock,
   localparam [2:0] __fsm_state_5 = 3'd5;
   localparam [2:0] __fsm_WAIT_BYTE_2 = 3'd6;
   localparam [2:0] __fsm_state_7 = 3'd7;
+  (* fsm_encoding = "none" *)
   logic [2:0] __fsm_state;
 
   always_comb

@@ -114,6 +114,7 @@ module seqdiv_lw_unr_k8 (input wire logic clock,
   localparam [1:0] __fsm_state_0 = 2'd0;
   localparam [1:0] __fsm_state_1 = 2'd1;
   localparam [1:0] __fsm_state_2 = 2'd2;
+  (* fsm_encoding = "none" *)
   logic [1:0] __fsm_state;
 
   always_comb

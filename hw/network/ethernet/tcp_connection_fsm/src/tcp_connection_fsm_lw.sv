@@ -41,6 +41,7 @@ module tcp_connection_fsm_lw (input wire logic clock,
   localparam [2:0] __fsm_state_3 = 3'd3;
   localparam [2:0] __fsm_state_4 = 3'd4;
   localparam [2:0] __fsm_state_5 = 3'd5;
+  (* fsm_encoding = "none" *)
   logic [2:0] __fsm_state;
 
   always_comb

@@ -478,6 +478,7 @@ module uart_reg_if_lw_unr (input wire logic clock,
   localparam [4:0] __fsm_state_16 = 5'd16;
   localparam [4:0] __fsm_WAIT_BYTE_5 = 5'd17;
   localparam [4:0] __fsm_state_18 = 5'd18;
+  (* fsm_encoding = "none" *)
   logic [4:0] __fsm_state;
 
   always_comb
