@@ -1,0 +1,30 @@
+{
+  "processes": [
+    {
+      "module": "cordic_lw_roll",
+      "state_variable": "__fsm_state",
+      "width": 1,
+      "encoding": "binary",
+      "entry": "__fsm_state_0",
+      "reset": {
+        "signal": "sreset",
+        "active_level": 1,
+        "kind": "sync",
+        "registers": ["done", "__fsm_state"]
+      },
+      "states": [
+        {"name": "__fsm_state_0", "value": 0, "line": 149, "lines": [149]},
+        {"name": "__fsm_state_1", "value": 1, "line": 161, "lines": [161]}
+      ],
+      "transitions": [
+        {"from": "__fsm_state_0", "to": "__fsm_state_0", "guard": "(!start)", "action": "done <= 1'b0"},
+        {"from": "__fsm_state_0", "to": "__fsm_state_1", "guard": "(!(!start))", "action": "done <= 1'b0; x <= x_0; y <= y_0; z <= z_0; vec <= vectoring; i <= 0"},
+        {"from": "__fsm_state_1", "to": "__fsm_state_1", "guard": "(unsigned'(5'(i + 1)) < 16)", "action": "x <= x_n; y <= y_n; z <= z_n; i <= i + 1"},
+        {"from": "__fsm_state_1", "to": "__fsm_state_0", "guard": "(!(unsigned'(5'(i + 1)) < 16))", "action": "x <= x_n; y <= y_n; z <= z_n; i <= i + 1; done <= 1'b1"}
+      ],
+      "decoded_outputs": [
+        {"signal": "busy", "values": {"__fsm_state_0": "1'b0", "__fsm_state_1": "1'b1"}}
+      ]
+    }
+  ]
+}
