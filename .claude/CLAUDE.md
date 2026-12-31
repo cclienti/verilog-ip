@@ -154,15 +154,16 @@ when ports or instances change, update them in the same edit.
 
 ## Vivado
 
-Vivado 2026.1 is the version in use; 2025.1 is still installed. Not on
-`PATH`: the user's shell has a `load-xilinx` function that sets it up,
-and shell functions do not reach the Bash tool, so replicate its three
-lines. The `LD_LIBRARY_PATH` entry is not optional on this Fedora host.
+Vivado 2026.2 is the only version installed. Not on `PATH`: the user's
+shell has a `load-xilinx` function that sets it up, and shell functions
+do not reach the Bash tool, so replicate its two lines. The
+`LD_LIBRARY_PATH` entry is not optional on this Fedora host. The license
+is `~/.Xilinx/Xilinx.lic`, on Vivado's default search path, so no
+`LM_LICENSE_FILE` is set.
 
 ```sh
-export LM_LICENSE_FILE=~/Xilinx/Xilinx.lic
-export LD_LIBRARY_PATH=$HOME/.local/vivado-libs:$LD_LIBRARY_PATH
-source $HOME/Xilinx/2026.1/Vivado/settings64.sh
+export LD_LIBRARY_PATH=$HOME/vivado-libs:$LD_LIBRARY_PATH
+source $HOME/Xilinx/2026.2/Vivado/settings64.sh
 cd hw/lib/<component>/project
 make impl.vivado VIVADO_PART="xc7z020clg484-1" \
      VIVADO_SYNTH_OPTIONS='"-flatten_hierarchy full -mode out_of_context -generic ADRREG=1"'
