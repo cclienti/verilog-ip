@@ -1,0 +1,27 @@
+# Copyright (C) 2026 Christophe Clienti - All Rights Reserved
+
+TOP_MODULE        ?= xcku5p_fmc_bringup
+TOP_FILE          ?= ../src/xcku5p_fmc_bringup.sv
+TOP_DEPS          ?= ../../../../lib/simple_uart
+
+TESTBENCH_MODULE  ?= xcku5p_fmc_bringup_tb
+TESTBENCH_FILE    ?= ../src/xcku5p_fmc_bringup_tb.sv
+TESTBENCH_DEPS    ?=
+
+# A board project, not an OOC block: full pin constraints, and
+# impl.vivado writes xcku5p_fmc_bringup.bit next to its reports.
+# The repo-wide VIVADO_SYNTH_OPTIONS default is out-of-context, for the
+# module runs; a bitstream needs real IO buffers, so drop the mode here
+VIVADO_BOARDFILE     ?= xcku5p_fmc_bringup.xdc
+VIVADO_PROJECT_OOC   ?= 0
+VIVADO_BITSTREAM     ?= 1
+VIVADO_PART          ?= xcku5p-ffvb676-2-i
+VIVADO_JTAG_DEVICE   ?= xcku5p_0
+VIVADO_SYNTH_OPTIONS ?= -flatten_hierarchy full
+
+include ../../../../Makefiles/common.mk
+include ../../../../Makefiles/wavedisp.mk
+include ../../../../Makefiles/iverilog.mk
+include ../../../../Makefiles/verilator.mk
+include ../../../../Makefiles/vivado.mk
+include ../../../../Makefiles/veriparse.mk
