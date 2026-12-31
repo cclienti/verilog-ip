@@ -25,9 +25,16 @@ What the board shows once the bitstream is loaded:
 - **KEY1** is the reset: while it is held the heartbeat stops and
   nothing is echoed.
 
-Status: simulated, linted, placed and routed, **never run on the
-board**. The JTAG chain was read on the board with Vivado 2026.2 (one
-device, ``xcku5p_0``, IDCODE ``04A62093``), and nothing more.
+Status: simulated, linted, placed and routed, and loaded on the board
+over JTAG with Vivado 2026.2 (one device in the chain, ``xcku5p_0``,
+IDCODE ``04A62093``). **The UART echo is verified on the board; the
+LEDs and the keys have not been looked at yet**, so the two polarities
+below are still the vendor's word.
+
+On the board, 2026-12-31, from a script on ``/dev/ttyUSB1``: six
+single bytes echoed 6/6, and unbroken bursts of 16 and 256 bytes came
+back identical. A burst of 4096 did not: 4091 bytes back, the first
+wrong one at byte 379 — the receiver limit described below, one run.
 
 Measured, Vivado 2026.2 on ``xcku5p-ffvb676-2-i``, all constraints
 met: setup slack 3.562 ns of the 5 ns period, hold 0.033 ns; 140 LUT,
@@ -80,7 +87,8 @@ little later than the one before, until a bit slips. In simulation
 with a host 2 % fast, the third frame of a burst is corrupted. A real
 adapter is far closer than 2 %, so the slip would take many more
 frames, but pasting a long text into the terminal is exactly that
-case. How many frames it takes on this board has not been measured.
+case. On this board the one burst long enough to show it went wrong at
+byte 379.
 
 Build and run
 -------------
