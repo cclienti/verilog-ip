@@ -25,6 +25,9 @@ Parameters
 - ``NB_OUTPUTS``: number of stream outputs (default 3).
 - ``DATA_WIDTH``: beat width (default 8).
 - ``INFO_WIDTH``: side-band word width (default 1).
+- ``KEEP_WIDTH``: byte lanes of a beat, the ``tkeep`` width (default 1;
+  tie ``s_axi_tkeep`` high and leave ``m_axi_tkeep`` open on a stream
+  without ``tkeep``). ``tkeep`` travels with its beat, uninterpreted.
 
 Signals
 -------

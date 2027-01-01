@@ -22,10 +22,17 @@
 // beat dooms it and the write pointer rolls back at tlast, so the read
 // side only ever produces complete, valid frames -- it has no tuser at
 // all. An INFO_WIDTH side-band word (s_info, sampled on the committing
-// beat) and the frame length in beats ride in a per-frame sclkfifolut
+// beat) and the frame length in bytes ride in a per-frame sclkfifolut
 // pushed only at commit, and are presented stable on m_info/m_length for
 // the whole frame, so the consumer knows the length from the first beat
 // and can never pop out of step.
+//
+// A beat holds KEEP_WIDTH byte lanes. Every beat but the last is full;
+// the last one holds the lanes its tkeep marks, a contiguous run from
+// lane 0 and at least one. tkeep is read on that beat only and is not
+// stored: the length carries it, and m_axi_tkeep is rebuilt from the
+// length on the last output beat. With one lane, tkeep tied high, the
+// length is the beat count.
 //
 // Two overflow policies. DROP_ON_FULL=0 backpressures: nothing is ever
 // lost, s_axi_tready is combinational on s_axi_tuser (a doomed beat needs
@@ -51,13 +58,16 @@ module axi_stream_packet_fifo #(
     parameter int LOG2_DEPTH   = 11, // data FIFO depth in beats, log2
     parameter int LOG2_FRAMES  = 6,  // committed frames capacity, log2
     parameter int INFO_WIDTH   = 1,  // side-band word width
-    parameter bit DROP_ON_FULL = 0   // 1: never stall, drop the losing frame
+    parameter bit DROP_ON_FULL = 0,  // 1: never stall, drop the losing frame
+    parameter int KEEP_WIDTH   = 1,  // byte lanes of a beat, a power of two
+    localparam int LEN_W       = LOG2_DEPTH + $clog2(KEEP_WIDTH) + 1
 )(
     input logic                    clock,
     input logic                    sreset,
 
     // AXI Stream input, tuser dooms the frame
     input logic [DATA_WIDTH-1:0]   s_axi_tdata,
+    input logic [KEEP_WIDTH-1:0]   s_axi_tkeep, // read on the last beat only
     input logic                    s_axi_tuser,
     input logic                    s_axi_tvalid,
     input logic                    s_axi_tlast,
@@ -66,18 +76,20 @@ module axi_stream_packet_fifo #(
 
     // AXI Stream output, complete valid frames only
     output logic [DATA_WIDTH-1:0]  m_axi_tdata,
+    output logic [KEEP_WIDTH-1:0]  m_axi_tkeep,
     output logic                   m_axi_tvalid,
     output logic                   m_axi_tlast,
     input logic                    m_axi_tready,
     output logic [INFO_WIDTH-1:0]  m_info,      // stable for the whole frame
-    output logic [LOG2_DEPTH:0]    m_length,    // frame length in beats
+    output logic [LEN_W-1:0]       m_length,    // frame length in bytes
 
     // Occupancy: committed and not yet popped, the frame in flight excluded
     output logic [LOG2_DEPTH:0]    level,       // in beats
     output logic [LOG2_FRAMES:0]   frames       // in frames
 );
 
-    localparam int PTR_W = LOG2_DEPTH + 1;
+    localparam int PTR_W  = LOG2_DEPTH + 1;
+    localparam int LANE_W = $clog2(KEEP_WIDTH);
 
     //-------------------------------------------
     // Pointers
@@ -103,7 +115,8 @@ module axi_stream_packet_fifo #(
     logic commit_now;
     logic consume;
 
-    logic [PTR_W-1:0] frame_len;
+    logic [PTR_W-1:0] frame_beats;
+    logic [LEN_W-1:0] frame_len;
 
     assign fifo_room = (wptr - rptr) != PTR_W'(2**LOG2_DEPTH);
     assign info_room = !info_full;
@@ -124,7 +137,16 @@ module axi_stream_packet_fifo #(
     assign discard    = s_axi_tuser || doomed || !store_ok;
     assign store      = s_accept && !discard;
     assign commit_now = store && s_axi_tlast;
-    assign frame_len  = (wptr + PTR_W'(1)) - cptr;
+    assign frame_beats = (wptr + PTR_W'(1)) - cptr;
+
+    // Frame length in bytes, on the committing beat: the beats before
+    // it are full, it holds the lanes its tkeep marks
+    always_comb begin
+        frame_len = LEN_W'(frame_beats - PTR_W'(1)) << LANE_W;
+        for (int l = 0; l < KEEP_WIDTH; l++) begin
+            frame_len = frame_len + LEN_W'(s_axi_tkeep[l]);
+        end
+    end
 
     always_ff @(posedge clock) begin
         if (sreset) begin
@@ -158,7 +180,7 @@ module axi_stream_packet_fifo #(
     sclkfifolut
     #(
         .LOG2_FIFO_DEPTH (LOG2_FRAMES),
-        .FIFO_WIDTH      (INFO_WIDTH + PTR_W),
+        .FIFO_WIDTH      (INFO_WIDTH + LEN_W),
         .OUTPUT_REG      (0) // head visible combinationally, per frame
     )
     sclkfifolut_inst
@@ -236,6 +258,26 @@ module axi_stream_packet_fifo #(
     end
 
     assign {m_axi_tlast, m_axi_tdata} = ram_rdata;
+
+    // The lanes of the last beat are the frame length modulo the lane
+    // count, zero standing for a full beat
+    generate
+        if (KEEP_WIDTH == 1) begin : gen_keep_one
+            assign m_axi_tkeep = 1'b1;
+        end
+        else begin : gen_keep_lanes
+            logic [LANE_W-1:0] last_lanes;
+            assign last_lanes = m_length[LANE_W-1:0];
+            always_comb begin
+                m_axi_tkeep = '1;
+                if (m_axi_tlast && last_lanes != '0) begin
+                    for (int l = 0; l < KEEP_WIDTH; l++) begin
+                        m_axi_tkeep[l] = l < 32'(last_lanes);
+                    end
+                end
+            end
+        end
+    endgenerate
 
     // The readable region, [rptr, cptr): the frame in flight is not in it
     assign level = cptr - rptr;

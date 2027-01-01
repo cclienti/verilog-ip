@@ -29,7 +29,8 @@
 // contrasting ready duty cycles (mostly stalled, then balanced) hunts
 // for handshake deadlocks: a lost beat parks the driver and trips the
 // watchdog. A second instance sweeps the width parameters (2-bit data,
-// 4-bit user).
+// 4-bit user, 2-lane tkeep). Both carry a tkeep that is a function of
+// the beat's data, checked against the data on every output beat.
 
 `timescale 1 ns / 100 ps
 
@@ -65,6 +66,7 @@ module axi_stream_reg_slice_tb;
     logic       mn_s_tready;
     logic [7:0] mn_m_tdata;
     logic       mn_m_tuser;
+    logic       mn_m_tkeep;
     logic       mn_m_tvalid;
     logic       mn_m_tlast;
     logic       mn_m_tready;
@@ -80,11 +82,13 @@ module axi_stream_reg_slice_tb;
         .clock        (clock),
         .sreset       (sreset),
         .s_axi_tdata  (mn_s_tdata),
+        .s_axi_tkeep  (^mn_s_tdata),
         .s_axi_tuser  (mn_s_tuser),
         .s_axi_tvalid (mn_s_tvalid),
         .s_axi_tlast  (mn_s_tlast),
         .s_axi_tready (mn_s_tready),
         .m_axi_tdata  (mn_m_tdata),
+        .m_axi_tkeep  (mn_m_tkeep),
         .m_axi_tuser  (mn_m_tuser),
         .m_axi_tvalid (mn_m_tvalid),
         .m_axi_tlast  (mn_m_tlast),
@@ -101,6 +105,7 @@ module axi_stream_reg_slice_tb;
     logic       alt_s_tready;
     logic [1:0] alt_m_tdata;
     logic [3:0] alt_m_tuser;
+    logic [1:0] alt_m_tkeep;
     logic       alt_m_tvalid;
     logic       alt_m_tlast;
     logic       alt_m_tready;
@@ -108,18 +113,21 @@ module axi_stream_reg_slice_tb;
     axi_stream_reg_slice
     #(
         .DATA_WIDTH (2),
-        .USER_WIDTH (4)
+        .USER_WIDTH (4),
+        .KEEP_WIDTH (2)
     )
     axi_stream_reg_slice_alt_inst
     (
         .clock        (clock),
         .sreset       (sreset),
         .s_axi_tdata  (alt_s_tdata),
+        .s_axi_tkeep  (~alt_s_tdata),
         .s_axi_tuser  (alt_s_tuser),
         .s_axi_tvalid (alt_s_tvalid),
         .s_axi_tlast  (alt_s_tlast),
         .s_axi_tready (alt_s_tready),
         .m_axi_tdata  (alt_m_tdata),
+        .m_axi_tkeep  (alt_m_tkeep),
         .m_axi_tuser  (alt_m_tuser),
         .m_axi_tvalid (alt_m_tvalid),
         .m_axi_tlast  (alt_m_tlast),
@@ -309,6 +317,12 @@ module axi_stream_reg_slice_tb;
                        mn_mon_idx, mn_m_tuser, mn_m_tlast, mn_m_tdata,
                        mn_exp[mn_mon_idx][9], mn_exp[mn_mon_idx][8], mn_exp[mn_mon_idx][7:0]);
             end
+            // tkeep travels with its beat: the parity of the data
+            if (mn_m_tkeep !== ^mn_m_tdata) begin
+                errors = errors + 1;
+                $error("main beat %0d: tkeep %b does not match data %02x",
+                       mn_mon_idx, mn_m_tkeep, mn_m_tdata);
+            end
             mn_mon_idx = mn_mon_idx + 1;
         end
     end
@@ -324,6 +338,11 @@ module axi_stream_reg_slice_tb;
                 $error("alt beat %0d: got user=%b last=%b data=%b, expected user=%b last=%b data=%b",
                        alt_mon_idx, alt_m_tuser, alt_m_tlast, alt_m_tdata,
                        alt_exp[alt_mon_idx][6:3], alt_exp[alt_mon_idx][2], alt_exp[alt_mon_idx][1:0]);
+            end
+            if (alt_m_tkeep !== ~alt_m_tdata) begin
+                errors = errors + 1;
+                $error("alt beat %0d: tkeep %b does not match data %b",
+                       alt_mon_idx, alt_m_tkeep, alt_m_tdata);
             end
             alt_mon_idx = alt_mon_idx + 1;
         end

@@ -40,13 +40,15 @@
 module axi_stream_packet_mux #(
     parameter int NB_INPUTS  = 3,
     parameter int DATA_WIDTH = 8,
-    parameter int INFO_WIDTH = 1
+    parameter int INFO_WIDTH = 1,
+    parameter int KEEP_WIDTH = 1  // byte lanes of a beat
 )(
     input logic                              clock,
     input logic                              sreset,
 
     // AXI Stream inputs, input i on bit slice [i*W +: W]
     input logic [NB_INPUTS*DATA_WIDTH-1:0]   s_axi_tdata,
+    input logic [NB_INPUTS*KEEP_WIDTH-1:0]   s_axi_tkeep,
     input logic [NB_INPUTS-1:0]              s_axi_tuser,
     input logic [NB_INPUTS-1:0]              s_axi_tvalid,
     input logic [NB_INPUTS-1:0]              s_axi_tlast,
@@ -55,6 +57,7 @@ module axi_stream_packet_mux #(
 
     // AXI Stream output, one frame at a time
     output logic [DATA_WIDTH-1:0]            m_axi_tdata,
+    output logic [KEEP_WIDTH-1:0]            m_axi_tkeep,
     output logic                             m_axi_tuser,
     output logic                             m_axi_tvalid,
     output logic                             m_axi_tlast,
@@ -112,6 +115,7 @@ module axi_stream_packet_mux #(
     // Passthrough of the granted input
     //-------------------------------------------
     assign m_axi_tdata  = s_axi_tdata[sel*DATA_WIDTH +: DATA_WIDTH];
+    assign m_axi_tkeep  = s_axi_tkeep[sel*KEEP_WIDTH +: KEEP_WIDTH];
     assign m_axi_tuser  = s_axi_tuser[sel];
     assign m_axi_tlast  = s_axi_tlast[sel];
     assign m_axi_tvalid = busy && s_axi_tvalid[sel];

@@ -60,6 +60,7 @@ module axi_stream_packet_demux_tb;
     logic [3:0]  s_info;
 
     logic [23:0] m_tdata;
+    logic [5:0]  m_tkeep;
     logic [2:0]  m_tuser;
     logic [2:0]  m_tvalid;
     logic [2:0]  m_tlast;
@@ -70,13 +71,15 @@ module axi_stream_packet_demux_tb;
     #(
         .NB_OUTPUTS (3),
         .DATA_WIDTH (8),
-        .INFO_WIDTH (4)
+        .INFO_WIDTH (4),
+        .KEEP_WIDTH (2)
     )
     axi_stream_packet_demux_inst
     (
         .clock        (clock),
         .sreset       (sreset),
         .s_axi_tdata  (s_tdata),
+        .s_axi_tkeep  (~s_tdata[1:0]),
         .s_axi_tuser  (s_tuser),
         .s_axi_tvalid (s_tvalid),
         .s_axi_tlast  (s_tlast),
@@ -84,6 +87,7 @@ module axi_stream_packet_demux_tb;
         .s_sel        (s_sel),
         .s_info       (s_info),
         .m_axi_tdata  (m_tdata),
+        .m_axi_tkeep  (m_tkeep),
         .m_axi_tuser  (m_tuser),
         .m_axi_tvalid (m_tvalid),
         .m_axi_tlast  (m_tlast),
@@ -229,6 +233,19 @@ module axi_stream_packet_demux_tb;
     initial begin
         exp_count[0] = 0; exp_count[1] = 0; exp_count[2] = 0;
         mon_idx[0] = 0; mon_idx[1] = 0; mon_idx[2] = 0;
+    end
+
+    // tkeep is broadcast with the data: two lanes, the complement of
+    // the beat's low bits, on whichever output takes the beat
+    always @(posedge clock) begin
+        for (int g = 0; g < 3; g++) begin
+            if (sreset === 1'b0 && m_tvalid[g] === 1'b1 && m_tready[g] === 1'b1
+                && m_tkeep[2*g +: 2] !== ~m_tdata[8*g +: 2]) begin
+                errors = errors + 1;
+                $error("out%0d: tkeep %b does not match data %02x",
+                       g, m_tkeep[2*g +: 2], m_tdata[8*g +: 8]);
+            end
+        end
     end
 
     always @(posedge clock) begin

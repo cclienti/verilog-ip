@@ -16,10 +16,18 @@ the end of the frame) into a stream a consumer can parse without any
 abort handling.
 
 An ``INFO_WIDTH`` side-band word (``s_info``, sampled on the committing
-beat) and the frame length in beats ride in an internal per-frame FIFO;
+beat) and the frame length in bytes ride in an internal per-frame FIFO;
 ``m_info``/``m_length`` are stable for the whole output frame, so the
 consumer knows the length from the first beat and can never pop out of
 step.
+
+A beat holds ``KEEP_WIDTH`` byte lanes. Every beat but the last is
+full; the last one holds the lanes ``s_axi_tkeep`` marks, a contiguous
+run from lane 0 and at least one. ``s_axi_tkeep`` is read on that beat
+only and is not stored: the length carries it, and ``m_axi_tkeep`` is
+rebuilt from the length on the last output beat, all ones on the
+others. With one lane and ``s_axi_tkeep`` tied high, the length is the
+beat count.
 
 Two overflow policies:
 
@@ -58,6 +66,9 @@ Parameters
 - ``INFO_WIDTH``: side-band word width (default 1; tie ``s_info`` low
   and ignore ``m_info`` when unused).
 - ``DROP_ON_FULL``: overflow policy, see above (default 0).
+- ``KEEP_WIDTH``: byte lanes of a beat, a power of two (default 1; tie
+  ``s_axi_tkeep`` high and leave ``m_axi_tkeep`` open on a stream
+  without ``tkeep``).
 
 Signals
 -------
@@ -66,7 +77,8 @@ Signals
 - ``s_axi_*``: AXI stream slave; ``s_axi_tuser`` dooms the frame;
   ``s_info`` is the side-band word.
 - ``m_axi_*``: AXI stream master, complete valid frames only.
-- ``m_info``, ``m_length``: per-frame side-band and length in beats,
+- ``m_info``, ``m_length``: per-frame side-band and length in bytes
+  (``LOG2_DEPTH + log2(KEEP_WIDTH) + 1`` bits),
   stable for the whole frame.
 - ``level`` (``LOG2_DEPTH+1`` bits), ``frames`` (``LOG2_FRAMES+1``
   bits): committed beats and frames not yet popped; leave open when

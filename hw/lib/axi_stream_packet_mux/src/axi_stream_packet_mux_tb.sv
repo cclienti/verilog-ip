@@ -61,6 +61,7 @@ module axi_stream_packet_mux_tb;
 
     logic [7:0]  mo_tdata;
     logic        mo_tuser;
+    logic [1:0]  mo_tkeep;
     logic        mo_tvalid;
     logic        mo_tlast;
     logic        mo_tready;
@@ -77,19 +78,22 @@ module axi_stream_packet_mux_tb;
     #(
         .NB_INPUTS  (3),
         .DATA_WIDTH (8),
-        .INFO_WIDTH (4)
+        .INFO_WIDTH (4),
+        .KEEP_WIDTH (2)
     )
     axi_stream_packet_mux_inst
     (
         .clock        (clock),
         .sreset       (sreset),
         .s_axi_tdata  ({s2_tdata, s1_tdata, s0_tdata}),
+        .s_axi_tkeep  ({s2_tdata[1:0] ^ 2'd3, s1_tdata[1:0] ^ 2'd2, s0_tdata[1:0] ^ 2'd1}),
         .s_axi_tuser  ({s2_tuser, s1_tuser, s0_tuser}),
         .s_axi_tvalid ({s2_tvalid, s1_tvalid, s0_tvalid}),
         .s_axi_tlast  ({s2_tlast, s1_tlast, s0_tlast}),
         .s_axi_tready ({s2_tready, s1_tready, s0_tready}),
         .s_info       ({4'd2, 4'd1, 4'd0}),
         .m_axi_tdata  (mo_tdata),
+        .m_axi_tkeep  (mo_tkeep),
         .m_axi_tuser  (mo_tuser),
         .m_axi_tvalid (mo_tvalid),
         .m_axi_tlast  (mo_tlast),
@@ -108,6 +112,7 @@ module axi_stream_packet_mux_tb;
         .clock        (clock),
         .sreset       (sreset),
         .s_axi_tdata  (mo_tdata),
+        .s_axi_tkeep  (1'b1),
         .s_axi_tuser  (mo_tuser),
         .s_axi_tvalid (mo_tvalid),
         .s_axi_tlast  (mo_tlast),
@@ -115,6 +120,7 @@ module axi_stream_packet_mux_tb;
         .s_sel        (mo_info[1:0]),
         .s_info       (mo_info),
         .m_axi_tdata  (d_tdata),
+        .m_axi_tkeep  (),
         .m_axi_tuser  (d_tuser),
         .m_axi_tvalid (d_tvalid),
         .m_axi_tlast  (d_tlast),
@@ -281,6 +287,13 @@ module axi_stream_packet_mux_tb;
             else if (32'(mo_info) != mo_tag) begin
                 errors = errors + 1;
                 $error("info changed mid-frame: %0d -> %0d", mo_tag, mo_info);
+            end
+            // tkeep follows the granted input: two lanes, each source's
+            // own function of its data
+            if (mo_tkeep !== (mo_tdata[1:0] ^ 2'(mo_info + 4'd1))) begin
+                errors = errors + 1;
+                $error("mux tkeep %b does not match data %02x of source %0d",
+                       mo_tkeep, mo_tdata, mo_info);
             end
             if (mo_tlast === 1'b1) begin
                 mo_in_frame = 0;

@@ -21,4 +21,10 @@ def generator():
                         "s_axi_tready", "m_axi_tvalid", "m_axi_tlast", "m_axi_tdata",
                         "m_axi_tready", "m_length", "level", "frames"]))
 
+    wide = testbench.add(Hierarchy("axi_stream_packet_fifo_wd_inst"))
+    wide.add(Disp(["s_axi_tvalid", "s_axi_tlast", "s_axi_tdata", "s_axi_tkeep",
+                   "s_axi_tuser", "s_axi_tready", "m_axi_tvalid", "m_axi_tlast",
+                   "m_axi_tdata", "m_axi_tkeep", "m_axi_tready", "m_length",
+                   "level", "frames"]))
+
     return testbench

@@ -182,8 +182,10 @@ module axi_stream_tcp_socket #(
     ) rxfifo (
         .clock (clock), .sreset (sreset || clr),
         .s_axi_tdata (rxf_s_tdata), .s_axi_tuser (rxf_s_tuser), .s_axi_tvalid (rxf_s_tvalid),
+        .s_axi_tkeep (1'b1),
         .s_axi_tlast (rxf_s_tlast), .s_axi_tready (rxf_s_tready), .s_info (1'b0),
         .m_axi_tdata (rxf_m_tdata), .m_axi_tvalid (rxf_m_tvalid), .m_axi_tlast (rxf_m_tlast),
+        .m_axi_tkeep (),
         .m_axi_tready (m_app_tready), .m_info (), .m_length (),
         .level (rxf_level), .frames (rxf_frames)
     );

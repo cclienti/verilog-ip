@@ -19,14 +19,17 @@
 //-----------------------------------------------------------------------------
 // Description :
 // Testbench of the AXI Stream Packet FIFO, sweeping the configuration
-// space with three instances. A lossless one (DROP_ON_FULL=0, 16 beats, 4
+// space with four instances. A lossless one (DROP_ON_FULL=0, 16 beats, 4
 // frames) covers commit, rollback on tuser (at tlast and mid-frame),
 // pointer wraparound, info/length delivery, and writer stalls on both a
 // full data FIFO and a full info FIFO -- every clean frame must come out.
 // A drop one (DROP_ON_FULL=1) checks that tready never falls, that a
 // frame meeting a full FIFO vanishes whole while committed neighbours
 // survive, and that an oversize frame is disposed of. A narrow 2-bit
-// instance proves the width generic. Readers apply random backpressure
+// instance proves the width generic. A wide one (64-bit data, 8 byte
+// lanes, 8 beats) takes frames of every length from 1 to 40 bytes and
+// checks the length in bytes and the tkeep rebuilt on the last beat,
+// plus a rollback between them. Readers apply random backpressure
 // and every output beat, tlast, info and length is compared. On every
 // cycle the level and frames outputs of each instance are compared with
 // the bench's own count of committed beats and frames minus what the
@@ -89,12 +92,14 @@ module axi_stream_packet_fifo_tb;
         .clock        (clock),
         .sreset       (sreset),
         .s_axi_tdata  (mn_s_tdata),
+        .s_axi_tkeep  (1'b1),
         .s_axi_tuser  (mn_s_tuser),
         .s_axi_tvalid (mn_s_tvalid),
         .s_axi_tlast  (mn_s_tlast),
         .s_axi_tready (mn_s_tready),
         .s_info       (mn_s_info),
         .m_axi_tdata  (mn_m_tdata),
+        .m_axi_tkeep  (),
         .m_axi_tvalid (mn_m_tvalid),
         .m_axi_tlast  (mn_m_tlast),
         .m_axi_tready (mn_m_tready),
@@ -136,12 +141,14 @@ module axi_stream_packet_fifo_tb;
         .clock        (clock),
         .sreset       (sreset),
         .s_axi_tdata  (dr_s_tdata),
+        .s_axi_tkeep  (1'b1),
         .s_axi_tuser  (dr_s_tuser),
         .s_axi_tvalid (dr_s_tvalid),
         .s_axi_tlast  (dr_s_tlast),
         .s_axi_tready (dr_s_tready),
         .s_info       (dr_s_info),
         .m_axi_tdata  (dr_m_tdata),
+        .m_axi_tkeep  (),
         .m_axi_tvalid (dr_m_tvalid),
         .m_axi_tlast  (dr_m_tlast),
         .m_axi_tready (dr_m_tready),
@@ -181,12 +188,14 @@ module axi_stream_packet_fifo_tb;
         .clock        (clock),
         .sreset       (sreset),
         .s_axi_tdata  (nw_s_tdata),
+        .s_axi_tkeep  (1'b1),
         .s_axi_tuser  (nw_s_tuser),
         .s_axi_tvalid (nw_s_tvalid),
         .s_axi_tlast  (nw_s_tlast),
         .s_axi_tready (nw_s_tready),
         .s_info       (1'b0),
         .m_axi_tdata  (nw_m_tdata),
+        .m_axi_tkeep  (),
         .m_axi_tvalid (nw_m_tvalid),
         .m_axi_tlast  (nw_m_tlast),
         .m_axi_tready (nw_m_tready),
@@ -197,6 +206,56 @@ module axi_stream_packet_fifo_tb;
     );
 
     //----------------------------------------------------------------
+    // Wide instance: 64-bit data, 8 byte lanes, 8 beats
+    //----------------------------------------------------------------
+    logic [63:0] wd_s_tdata;
+    logic [7:0]  wd_s_tkeep;
+    logic        wd_s_tuser;
+    logic        wd_s_tvalid;
+    logic        wd_s_tlast;
+    logic        wd_s_tready;
+    logic [63:0] wd_m_tdata;
+    logic [7:0]  wd_m_tkeep;
+    logic        wd_m_tvalid;
+    logic        wd_m_tlast;
+    logic        wd_m_tready;
+    logic        wd_m_info;
+    logic [6:0]  wd_m_length;
+    logic [3:0]  wd_level;
+    logic [2:0]  wd_frames;
+
+    axi_stream_packet_fifo
+    #(
+        .DATA_WIDTH   (64),
+        .LOG2_DEPTH   (3),
+        .LOG2_FRAMES  (2),
+        .INFO_WIDTH   (1),
+        .DROP_ON_FULL (0),
+        .KEEP_WIDTH   (8)
+    )
+    axi_stream_packet_fifo_wd_inst
+    (
+        .clock        (clock),
+        .sreset       (sreset),
+        .s_axi_tdata  (wd_s_tdata),
+        .s_axi_tkeep  (wd_s_tkeep),
+        .s_axi_tuser  (wd_s_tuser),
+        .s_axi_tvalid (wd_s_tvalid),
+        .s_axi_tlast  (wd_s_tlast),
+        .s_axi_tready (wd_s_tready),
+        .s_info       (1'b0),
+        .m_axi_tdata  (wd_m_tdata),
+        .m_axi_tkeep  (wd_m_tkeep),
+        .m_axi_tvalid (wd_m_tvalid),
+        .m_axi_tlast  (wd_m_tlast),
+        .m_axi_tready (wd_m_tready),
+        .m_info       (wd_m_info),
+        .m_length     (wd_m_length),
+        .level        (wd_level),
+        .frames       (wd_frames)
+    );
+
+    //----------------------------------------------------------------
     // Random backpressure, gated per reader
     //----------------------------------------------------------------
     always_ff @(posedge clock) begin
@@ -204,11 +263,13 @@ module axi_stream_packet_fifo_tb;
             mn_m_tready <= 1'b0;
             dr_m_tready <= 1'b0;
             nw_m_tready <= 1'b0;
+            wd_m_tready <= 1'b0;
         end
         else begin
             mn_m_tready <= (mn_reader_en && $urandom_range(0, 1) == 1) || mn_force_ready;
             dr_m_tready <= dr_reader_en && $urandom_range(0, 1) == 1;
             nw_m_tready <= $urandom_range(0, 1) == 1;
+            wd_m_tready <= $urandom_range(0, 1) == 1;
         end
     end
 
@@ -243,6 +304,16 @@ module axi_stream_packet_fifo_tb;
     integer     nw_frame_idx = 0;
     integer     nw_committed_beats = 0;
     integer     nw_committed_frames = 0;
+
+    // Wide beats {last, keep, data}; lengths in bytes
+    logic [72:0] wd_exp [0:511];
+    integer      wd_exp_len [0:63];
+    integer      wd_exp_count = 0;
+    integer      wd_exp_frames = 0;
+    integer      wd_mon_idx = 0;
+    integer      wd_frame_idx = 0;
+    integer      wd_committed_beats = 0;
+    integer      wd_committed_frames = 0;
 
     //----------------------------------------------------------------
     // Drivers
@@ -355,6 +426,58 @@ module axi_stream_packet_fifo_tb;
         nw_s_tlast  <= 1'b0;
     endtask
 
+    task automatic wd_send_beat(input logic [63:0] data, input logic [7:0] keep,
+                                input logic last, input logic user);
+        @(negedge clock);
+        wd_s_tvalid = 1'b1;
+        wd_s_tdata  = data;
+        wd_s_tkeep  = keep;
+        wd_s_tlast  = last;
+        wd_s_tuser  = user;
+        #1;
+        while (wd_s_tready !== 1'b1) begin
+            @(negedge clock);
+            #1;
+        end
+        @(posedge clock);
+    endtask
+
+    // A frame of nbytes bytes base+i, byte i in beat i / 8, lane i % 8.
+    // Beats before the last present a random tkeep: only the last one
+    // is read. A doomed frame raises tuser on its last beat.
+    task automatic wd_send_frame(input integer nbytes, input logic [7:0] base,
+                                 input logic doomed);
+        integer      nbeats;
+        integer      held;
+        logic [63:0] data;
+        logic [7:0]  keep;
+        nbeats = (nbytes + 7) / 8;
+        for (int b = 0; b < nbeats; b++) begin
+            held = (b == nbeats-1) ? nbytes - 8*b : 8;
+            data = {$urandom, $urandom};
+            keep = '0;
+            for (int l = 0; l < held; l++) begin
+                data[8*l +: 8] = 8'(32'(base) + 8*b + l);
+                keep[l]        = 1'b1;
+            end
+            if (!doomed) begin
+                wd_exp[wd_exp_count] = {b == nbeats-1, keep, data};
+                wd_exp_count = wd_exp_count + 1;
+            end
+            wd_send_beat(data, b == nbeats-1 ? keep : 8'($urandom), b == nbeats-1,
+                         doomed && b == nbeats-1);
+        end
+        if (!doomed) begin
+            wd_exp_len[wd_exp_frames] = nbytes;
+            wd_exp_frames = wd_exp_frames + 1;
+            wd_committed_beats  <= wd_committed_beats + nbeats;
+            wd_committed_frames <= wd_committed_frames + 1;
+        end
+        wd_s_tvalid <= 1'b0;
+        wd_s_tlast  <= 1'b0;
+        wd_s_tuser  <= 1'b0;
+    endtask
+
     //----------------------------------------------------------------
     // Stall helpers: re-enable the reader while the driver is blocked
     // in a send task, so the lossless writer stalls are exercised
@@ -392,6 +515,8 @@ module axi_stream_packet_fifo_tb;
         dr_s_tvalid = 1'b0; dr_s_tdata = '0; dr_s_tlast = 1'b0; dr_s_tuser = 1'b0;
         dr_s_info = '0; dr_reader_en = 1'b0;
         nw_s_tvalid = 1'b0; nw_s_tdata = '0; nw_s_tlast = 1'b0; nw_s_tuser = 1'b0;
+        wd_s_tvalid = 1'b0; wd_s_tdata = '0; wd_s_tlast = 1'b0; wd_s_tuser = 1'b0;
+        wd_s_tkeep = '0;
 
         wait (sreset === 1'b0);
         @(posedge clock);
@@ -512,6 +637,18 @@ module axi_stream_packet_fifo_tb;
         nw_send_frame(5, 2);
         repeat (60) @(posedge clock);
 
+        //--- Wide instance -------------------------------------------
+        // Every length from one byte to five full beats, a rollback in
+        // the middle; the 8-beat FIFO wraps several times
+        for (int n = 1; n <= 40; n++) begin
+            wd_send_frame(n, 8'(8'h11 * n), 1'b0);
+            if (n == 13) begin
+                wd_send_frame(11, 8'hEE, 1'b1); // doomed, vanishes
+            end
+        end
+        wd_send_frame(64, 8'h05, 1'b0); // fills the FIFO, 64 bytes
+        repeat (80) @(posedge clock);
+
         //--- Verdict -------------------------------------------------
         if (mn_mon_idx != mn_exp_count || mn_frame_idx != mn_exp_frames) begin
             errors = errors + 1;
@@ -527,6 +664,12 @@ module axi_stream_packet_fifo_tb;
             errors = errors + 1;
             $error("narrow stream incomplete: %0d/%0d beats, %0d/%0d frames",
                    nw_mon_idx, nw_exp_count, nw_frame_idx, nw_exp_frames);
+        end
+
+        if (wd_mon_idx != wd_exp_count || wd_frame_idx != wd_exp_frames) begin
+            errors = errors + 1;
+            $error("wide stream incomplete: %0d/%0d beats, %0d/%0d frames",
+                   wd_mon_idx, wd_exp_count, wd_frame_idx, wd_exp_frames);
         end
 
         if (errors == 0)
@@ -682,6 +825,48 @@ module axi_stream_packet_fifo_tb;
             end
             nw_mon_idx = nw_mon_idx + 1;
             if (nw_m_tlast === 1'b1) nw_frame_idx = nw_frame_idx + 1;
+        end
+    end
+
+    always @(posedge clock) begin
+        // Occupancy first, from the same edge as the pop counters below
+        if (sreset === 1'b0) begin
+            if (wd_level !== 4'(wd_committed_beats - wd_mon_idx)) begin
+                errors = errors + 1;
+                $error("wide level: got %0d, expected %0d",
+                       wd_level, wd_committed_beats - wd_mon_idx);
+            end
+            if (wd_frames !== 3'(wd_committed_frames - wd_frame_idx)) begin
+                errors = errors + 1;
+                $error("wide frames: got %0d, expected %0d",
+                       wd_frames, wd_committed_frames - wd_frame_idx);
+            end
+        end
+        if (sreset === 1'b0 && wd_m_tvalid === 1'b1 && wd_m_tready === 1'b1) begin
+            if (wd_mon_idx >= wd_exp_count) begin
+                errors = errors + 1;
+                $error("wide: unexpected beat %016x at index %0d", wd_m_tdata, wd_mon_idx);
+            end
+            else begin
+                // Every beat before the last comes out full
+                if ({wd_m_tlast, wd_m_tkeep, wd_m_tdata}
+                    !== {wd_exp[wd_mon_idx][72],
+                         wd_exp[wd_mon_idx][72] ? wd_exp[wd_mon_idx][71:64] : 8'hFF,
+                         wd_exp[wd_mon_idx][63:0]}) begin
+                    errors = errors + 1;
+                    $error("wide beat %0d: got last=%b keep=%02x data=%016x, expected last=%b keep=%02x data=%016x",
+                           wd_mon_idx, wd_m_tlast, wd_m_tkeep, wd_m_tdata,
+                           wd_exp[wd_mon_idx][72], wd_exp[wd_mon_idx][71:64],
+                           wd_exp[wd_mon_idx][63:0]);
+                end
+                if (wd_m_length !== 7'(wd_exp_len[wd_frame_idx])) begin
+                    errors = errors + 1;
+                    $error("wide frame %0d: got length %0d bytes, expected %0d",
+                           wd_frame_idx, wd_m_length, wd_exp_len[wd_frame_idx]);
+                end
+            end
+            wd_mon_idx = wd_mon_idx + 1;
+            if (wd_m_tlast === 1'b1) wd_frame_idx = wd_frame_idx + 1;
         end
     end
 

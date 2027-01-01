@@ -37,6 +37,7 @@ module axi_stream_packet_demux #(
     parameter int NB_OUTPUTS = 3,
     parameter int DATA_WIDTH = 8,
     parameter int INFO_WIDTH = 1,
+    parameter int KEEP_WIDTH = 1, // byte lanes of a beat
     // Wide enough to hold NB_OUTPUTS itself, the discard code
     localparam int SEL_W = $clog2(NB_OUTPUTS + 1)
 )(
@@ -46,6 +47,7 @@ module axi_stream_packet_demux #(
     // AXI Stream input; s_sel routes the frame, values >= NB_OUTPUTS
     // discard it, both sampled on the first beat
     input logic [DATA_WIDTH-1:0]             s_axi_tdata,
+    input logic [KEEP_WIDTH-1:0]             s_axi_tkeep,
     input logic                              s_axi_tuser,
     input logic                              s_axi_tvalid,
     input logic                              s_axi_tlast,
@@ -55,6 +57,7 @@ module axi_stream_packet_demux #(
 
     // AXI Stream outputs, output i on bit slice [i*W +: W]
     output logic [NB_OUTPUTS*DATA_WIDTH-1:0] m_axi_tdata,
+    output logic [NB_OUTPUTS*KEEP_WIDTH-1:0] m_axi_tkeep,
     output logic [NB_OUTPUTS-1:0]            m_axi_tuser,
     output logic [NB_OUTPUTS-1:0]            m_axi_tvalid,
     output logic [NB_OUTPUTS-1:0]            m_axi_tlast,
@@ -109,6 +112,7 @@ module axi_stream_packet_demux #(
     generate
         for (g = 0; g < NB_OUTPUTS; g++) begin : gen_outputs
             assign m_axi_tdata[g*DATA_WIDTH +: DATA_WIDTH] = s_axi_tdata;
+            assign m_axi_tkeep[g*KEEP_WIDTH +: KEEP_WIDTH] = s_axi_tkeep;
             assign m_axi_tuser[g]  = s_axi_tuser;
             assign m_axi_tlast[g]  = s_axi_tlast;
             // The comparison alone excludes discard codes: cur_sel of

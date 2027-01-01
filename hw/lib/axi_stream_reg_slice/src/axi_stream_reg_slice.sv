@@ -36,13 +36,15 @@
 
 module axi_stream_reg_slice #(
     parameter int DATA_WIDTH = 8,
-    parameter int USER_WIDTH = 1
+    parameter int USER_WIDTH = 1,
+    parameter int KEEP_WIDTH = 1  // byte lanes of a beat
 )(
     input logic                    clock,
     input logic                    sreset,
 
     // AXI Stream input
     input logic [DATA_WIDTH-1:0]   s_axi_tdata,
+    input logic [KEEP_WIDTH-1:0]   s_axi_tkeep,
     input logic [USER_WIDTH-1:0]   s_axi_tuser,
     input logic                    s_axi_tvalid,
     input logic                    s_axi_tlast,
@@ -50,13 +52,14 @@ module axi_stream_reg_slice #(
 
     // AXI Stream output, one cycle behind the input
     output logic [DATA_WIDTH-1:0]  m_axi_tdata,
+    output logic [KEEP_WIDTH-1:0]  m_axi_tkeep,
     output logic [USER_WIDTH-1:0]  m_axi_tuser,
     output logic                   m_axi_tvalid,
     output logic                   m_axi_tlast,
     input logic                    m_axi_tready
 );
 
-    localparam int PAY_W = USER_WIDTH + 1 + DATA_WIDTH;
+    localparam int PAY_W = USER_WIDTH + KEEP_WIDTH + 1 + DATA_WIDTH;
 
     logic [PAY_W-1:0] s_pay;
     logic [PAY_W-1:0] o_pay;   // output register, drives the master side
@@ -66,7 +69,7 @@ module axi_stream_reg_slice #(
     logic             s_accept;
     logic             o_load;
 
-    assign s_pay = {s_axi_tuser, s_axi_tlast, s_axi_tdata};
+    assign s_pay = {s_axi_tuser, s_axi_tkeep, s_axi_tlast, s_axi_tdata};
 
     // tready is the skid-occupied flag alone: no combinational arc from
     // any input reaches it. Whenever it is high, the skid slot is free
@@ -102,7 +105,7 @@ module axi_stream_reg_slice #(
         end
     end
 
-    assign {m_axi_tuser, m_axi_tlast, m_axi_tdata} = o_pay;
+    assign {m_axi_tuser, m_axi_tkeep, m_axi_tlast, m_axi_tdata} = o_pay;
     assign m_axi_tvalid = o_valid;
 
 endmodule
