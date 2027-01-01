@@ -30,11 +30,25 @@ srst              input wire    1         Synchronous reset, active high
 rx_bit            input wire    1         UART RX serial input
 tx_bit            output wire   1         UART TX serial output
 rx_value          output wire   [7:0]     Received byte
-rx_value_ready    output wire   1         RX data valid strobe
+rx_value_ready    output wire   1         RX data valid strobe, one cycle
 tx_value          input wire    [7:0]     Byte to transmit
 tx_value_write    input wire    1         TX write strobe
 tx_value_done     output wire   1         TX done flag
 ================  ============  ========  ================================
+
+Receive timing
+--------------
+
+``rx_value_ready`` is raised for one cycle right after the center of
+the stop bit, and the receiver is ready for the next start bit from
+that moment, half a bit time before the stop bit ends. That half bit
+is what absorbs a transmitter running faster than this clock, and each
+frame gets it afresh: the testbench sends unbroken runs of 200 frames
+at the nominal bit time and 2 % and 4 % either side of it.
+
+``rx_bit`` is sampled as it comes; synchronize an asynchronous line
+before it. A stop bit that reads low is not reported: the byte is
+delivered all the same.
 
 Example Instantiation
 ---------------------

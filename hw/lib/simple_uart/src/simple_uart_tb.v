@@ -83,33 +83,50 @@ module simple_uart_tb;
    // Helpers
    //----------------------------------------------------------------
 
-   reg [7:0] pattern_ref [0:255];
+   // Two references, because two things are checked: every frame sent
+   // must come out of the receiver, and those sent with the loop back
+   // closed must also come back on the TX pin.
+   reg [7:0] rx_ref [0:2047];
+   reg [7:0] pattern_ref [0:2047];
+   integer rx_sent_idx = 0;
+   integer rx_recv_idx = 0;
    integer send_pattern_idx = 0;
    integer errors = 0;
    integer recv_pattern_idx = 0;
+
+   // The host's bit time in clock cycles, and whether received bytes are
+   // looped back to the transmitter. The loop back is only closed at the
+   // nominal bit time: it writes the transmitter the cycle a byte is
+   // received, which a host faster than the transmitter overruns.
+   integer host_cycles = BAUD_COUNTER_MAX;
+   reg     loopback = 1'b1;
 
    // Send the stream on the RX pin of the simple_uart module.
    task send (input reg [7:0] value);
       integer i;
       integer cnt;
       begin
-         // Register the reference pattern
-         pattern_ref[send_pattern_idx] = value;
-         send_pattern_idx = send_pattern_idx + 1;
+         // Register the reference patterns
+         rx_ref[rx_sent_idx] = value;
+         rx_sent_idx = rx_sent_idx + 1;
+         if (loopback) begin
+            pattern_ref[send_pattern_idx] = value;
+            send_pattern_idx = send_pattern_idx + 1;
+         end
 
          // Start bit
          rx_bit <= 0;
-         for (cnt=0; cnt<BAUD_COUNTER_MAX; cnt=cnt+1) @(posedge clock);
+         for (cnt=0; cnt<host_cycles; cnt=cnt+1) @(posedge clock);
 
          // Send the value (lsb first)
          for (i=0; i<8; i=i+1) begin
             rx_bit <= value[i];
-            for (cnt=0; cnt<BAUD_COUNTER_MAX; cnt=cnt+1) @(posedge clock);
+            for (cnt=0; cnt<host_cycles; cnt=cnt+1) @(posedge clock);
          end
 
          // One Stop bit
          rx_bit <= 1;
-         for (cnt=0; cnt<BAUD_COUNTER_MAX; cnt=cnt+1) @(posedge clock);
+         for (cnt=0; cnt<host_cycles; cnt=cnt+1) @(posedge clock);
       end
    endtask
 
@@ -165,8 +182,29 @@ module simple_uart_tb;
    //----------------------------------------------------------------
 
    always @(*) begin
-      tx_value_write <= rx_value_ready;
-      tx_value <= rx_value;
+      tx_value_write = rx_value_ready && loopback;
+      tx_value = rx_value;
+   end
+
+
+   //----------------------------------------------------------------
+   // Receiver check: each strobe carries the next byte sent. Counted
+   // per cycle, so a strobe two cycles long is one byte too many.
+   //----------------------------------------------------------------
+
+   always @(posedge clock) begin
+      if (rx_value_ready === 1'b1) begin
+         if (rx_recv_idx >= rx_sent_idx) begin
+            errors = errors + 1;
+            $display("Error: byte 0x%02h received at %0t and none was sent", rx_value, $time);
+         end
+         else if (rx_value !== rx_ref[rx_recv_idx]) begin
+            errors = errors + 1;
+            $display("Error: frame %0d received as 0x%02h, 0x%02h sent (bit time %0d cycles)",
+                     rx_recv_idx, rx_value, rx_ref[rx_recv_idx], host_cycles);
+         end
+         rx_recv_idx = rx_recv_idx + 1;
+      end
    end
 
 
@@ -176,23 +214,62 @@ module simple_uart_tb;
 
    integer pattern;
 
+   // Three frames apart, then 200 with no gap between them
+   task send_all;
+      begin
+         #100000 @(posedge clock);
+         send(8'h55);
+         #100000 @(posedge clock);
+         send(8'hAA);
+         #100000 @(posedge clock);
+         send(8'hCC);
+
+         for(pattern = 0; pattern < 200; pattern = pattern + 1) begin
+            send(pattern[7:0]);
+         end
+
+         // The last frame's strobe and its echo
+         for (pattern = 0; pattern < 12 * BAUD_COUNTER_MAX; pattern = pattern + 1)
+           @(posedge clock);
+         if (rx_recv_idx !== rx_sent_idx) begin
+            errors = errors + 1;
+            $display("Error: %0d frames received, %0d sent (bit time %0d cycles)",
+                     rx_recv_idx, rx_sent_idx, host_cycles);
+            // The next bit time is judged on its own frames
+            rx_recv_idx = rx_sent_idx;
+         end
+      end
+   endtask
+
    // Send process
    initial begin
       pattern = 0;
       rx_bit = 1; // line is idle
 
-      #100000 @(posedge clock);
-      send(8'h55);
-      #100000 @(posedge clock);
-      send(8'hAA);
-      #100000 @(posedge clock);
-      send(8'hCC);
+      // The host at the receiver's own bit time, the loop back closed
+      send_all;
 
-      for(pattern = 0; pattern < 200; pattern = pattern + 1) begin
-         send(pattern[7:0]);
+      // The host 2 % and 4 % either side of it, the receiver alone. The
+      // unbroken run of 200 frames is the point: a receiver that is not
+      // ready again before the stop bit ends takes each frame of a
+      // faster host later than the one before, and slips a bit after a
+      // few of them however small the difference.
+      loopback = 1'b0;
+      host_cycles = BAUD_COUNTER_MAX * 98 / 100;
+      send_all;
+      host_cycles = BAUD_COUNTER_MAX * 102 / 100;
+      send_all;
+      host_cycles = BAUD_COUNTER_MAX * 96 / 100;
+      send_all;
+      host_cycles = BAUD_COUNTER_MAX * 104 / 100;
+      send_all;
+
+      if (recv_pattern_idx !== send_pattern_idx) begin
+         errors = errors + 1;
+         $display("Error: %0d frames echoed, %0d sent with the loop back closed",
+                  recv_pattern_idx, send_pattern_idx);
       end
 
-      #100000;
       if (recv_pattern_idx == 0) begin
          $display("simple_uart_tb: NO DATA - nothing was ever received");
          $display("simple_uart_tb: 1 ERROR(S)");

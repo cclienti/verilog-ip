@@ -49,9 +49,6 @@ module simple_uart_rx
    // action block drives rx_value_ready_new, and iverilog requires the
    // declaration before that use.
    reg rx_value_ready_new;
-   reg rx_value_ready_trig;
-   reg rx_value_ready_pre1;
-   reg rx_value_ready_pre2;
 
    reg [BAUD_COUNTER_WIDTH-1 : 0] baud_counter;
    reg baud_counter_reset;
@@ -144,9 +141,19 @@ module simple_uart_rx
    // IDLE \ START /  B0 \/  B1 \/ ... \/  B7 \/ STOP
    //       \_____/\_____/\_____/\_____/\_____/
    //      |   |      |      |      |      |      |
-   //    Rst  Half   Max    Max    ...
-   //    Baud Baud   Baud   Baud
+   //    Rst  Half   Max    Max    ...          Push,
+   //    Baud Baud   Baud   Baud                then idle
    //         +Rst   +Rst   +Rst
+   //
+   // The byte is pushed at the center of the stop bit and the machine
+   // is idle again in the next cycle, half a bit time before the stop
+   // bit ends. It used to wait that half bit out, and was then ready
+   // for a start bit only at the end of the stop bit as its own clock
+   // timed it: against a transmitter slightly faster, each frame of an
+   // unbroken stream was taken a little later than the one before, and
+   // a bit slipped after a few frames however small the difference --
+   // the third at 2 %, the 379th on a board. Idle from the center, the
+   // half bit is the margin, spent afresh by every frame.
    //
 
    localparam STATE_IDLE        = 0;
@@ -157,8 +164,7 @@ module simple_uart_rx
    localparam STATE_READ_POST   = 5;
    localparam STATE_STOP_WAIT   = 6;
    localparam STATE_PUSH        = 7;
-   localparam STATE_PUSH_WAIT   = 8;
-   localparam LOG2_STATES       = $clog2(STATE_PUSH_WAIT + 1);
+   localparam LOG2_STATES       = $clog2(STATE_PUSH + 1);
 
    reg [LOG2_STATES-1:0] state_reg, state_new;
 
@@ -236,16 +242,7 @@ module simple_uart_rx
          end
 
          STATE_PUSH: begin
-            state_new = STATE_PUSH_WAIT;
-         end
-
-         STATE_PUSH_WAIT: begin
-            if (baud_counter_half == 1'b1) begin
-               state_new = STATE_IDLE;
-            end
-            else begin
-               state_new = STATE_PUSH_WAIT;
-            end
+            state_new = STATE_IDLE;
          end
       endcase
    end
@@ -316,14 +313,6 @@ module simple_uart_rx
             rx_shift           = 1'b0;
             rx_value_ready_new = 1'b1;
          end
-
-         STATE_PUSH_WAIT: begin
-            baud_counter_reset = 1'b0;
-            bits_counter_reset = 1'b0;
-            bits_counter_incr  = 1'b0;
-            rx_shift           = 1'b0;
-            rx_value_ready_new = 1'b0;
-         end
       endcase
    end
 
@@ -333,33 +322,16 @@ module simple_uart_rx
    //---------------------------------------------------------------------------
 
 
+   // One cycle long, raised as rx_value takes the byte, right after
+   // the center of the stop bit. It used to wait for the end of the
+   // stop bit, on the baud counter the idle state now resets.
    always @(posedge clock) begin
       if (srst == 1'b1) begin
-         rx_value_ready_trig <= 1'b0;
-      end
-      if (rx_value_ready_new) begin
-         rx_value_ready_trig <= 1'b1;
-      end
-      else if (rx_value_ready) begin
-         rx_value_ready_trig <= 1'b0;
-      end
-   end
-
-   always @(posedge clock) begin
-      if (srst == 1'b1) begin
-         rx_value_ready_pre1 <= 0;
-      end
-      else if (baud_counter_half && rx_value_ready_trig) begin
-         rx_value_ready_pre1 <= 1'b1;
+         rx_value_ready <= 1'b0;
       end
       else begin
-         rx_value_ready_pre1 <= 1'b0;
+         rx_value_ready <= rx_value_ready_new;
       end
-   end
-
-   always @(posedge clock) begin
-      rx_value_ready_pre2 <= rx_value_ready_pre1;
-      rx_value_ready <= rx_value_ready_pre2;
    end
 
    always @(posedge clock) begin
