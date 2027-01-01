@@ -32,3 +32,21 @@ Signals
 - ``s_axi_*``: AXI stream slave, one frame byte per beat, ``tuser``
   aborts the frame.
 - ``m_axi_*``: AXI stream master, the frame with padding and FCS.
+
+64-bit stream
+-------------
+
+``axi_stream_eth_fcs_gen_64b`` is the same generator on a 64-bit
+stream, for 10G Ethernet: byte ``n`` of a frame in beat ``n / 8``, lane ``n % 8``, lane 0 in
+the low bits. ``tkeep`` is read on the last beat only, where the lanes
+held start from lane 0; every other beat is full.
+The FCS follows the last byte in the same beat when four lanes are
+free there, and runs over into one more beat otherwise; a short frame
+is padded with zero lanes first. The CRC of a beat comes from
+`crc32_lanes <../../../lib/crc32_lanes/README.rst>`_. An aborted frame
+passes through with its ``tuser``, unpadded and without an FCS.
+
+Same parameter and ports, with a 64-bit ``tdata`` and an 8-bit
+``tkeep`` on both streams. ``make check.iverilog`` runs both benches;
+``SIBLING=64b`` on the command line points every other target at the
+64-bit module, as in ``make lint.verilator SIBLING=64b``.

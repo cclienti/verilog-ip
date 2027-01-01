@@ -32,3 +32,19 @@ Signals
 - ``s_axi_*``: AXI stream slave, the frame with its FCS.
 - ``m_axi_*``: AXI stream master, the frame without its FCS, ``tuser``
   with ``tlast`` flags a frame to drop.
+
+64-bit stream
+-------------
+
+``axi_stream_eth_fcs_check_64b`` is the same checker on a 64-bit
+stream, for 10G Ethernet: byte ``n`` of a frame in beat ``n / 8``, lane ``n % 8``, lane 0 in
+the low bits. ``tkeep`` is read on the last beat only, where the lanes
+held start from lane 0; every other beat is full.
+One beat is held back, since the four FCS bytes may be the whole last
+beat or the tail of the one before: the output frame ends on the held
+beat when the input's last beat brings four bytes or fewer. A frame of
+four bytes or fewer leaves nothing and is dropped without a beat.
+
+Same ports, with a 64-bit ``tdata`` and an 8-bit ``tkeep`` on both
+streams. ``make check.iverilog`` runs both benches; ``SIBLING=64b``
+points every other target at the 64-bit module.

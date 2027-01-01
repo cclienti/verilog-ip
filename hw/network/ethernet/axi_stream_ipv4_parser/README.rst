@@ -58,3 +58,20 @@ Signals
 - ``m_sel``, ``m_src_ip``, ``m_dst_ip``, ``m_protocol``,
   ``m_length``: decoded header side-band, stable for the whole payload
   frame.
+
+64-bit stream
+-------------
+
+``axi_stream_ipv4_parser_64b`` is the same parser on a 64-bit stream,
+for 10G Ethernet: byte ``n`` of a frame in beat ``n / 8``, lane ``n % 8``, lane 0 in
+the low bits. ``tkeep`` is read on the last beat only, where the lanes
+held start from lane 0; every other beat is full.
+The 20-byte header ends in the third beat, so the payload comes out
+four lanes down. The header checksum is summed a beat at a time and
+folded in one cycle of its own, during which the input waits: one
+cycle per packet, before the first payload beat. The payload is cut at
+``total_length`` to the byte, Ethernet padding dropped.
+
+Same parameters and ports, with a 64-bit ``tdata`` and an 8-bit
+``tkeep`` on both streams. ``make check.iverilog`` runs both benches;
+``SIBLING=64b`` points every other target at the 64-bit module.

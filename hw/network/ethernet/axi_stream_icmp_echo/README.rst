@@ -55,3 +55,19 @@ Signals
   ``s_src_mac``: AXI stream slave, ICMP payload frames with the parser
   side-bands.
 - ``m_axi_*``: AXI stream master, complete Ethernet echo reply frames.
+
+64-bit stream
+-------------
+
+``axi_stream_icmp_echo_64b`` is the same responder on a 64-bit stream,
+for 10G Ethernet: byte ``n`` of a frame in beat ``n / 8``, lane ``n % 8``, lane 0 in
+the low bits. ``tkeep`` is read on the last beat only, where the lanes
+held start from lane 0; every other beat is full.
+The whole message is stored a beat a word and the reply's 34-byte
+header puts it back two lanes up. ``LOG2_DEPTH`` counts beats here
+(default 8, messages up to 2048 bytes); a longer request is dropped.
+A request must end on the byte ``s_length`` gives, to the lane.
+
+Same ports, with a 64-bit ``tdata`` and an 8-bit ``tkeep`` on both
+streams. ``make check.iverilog`` runs both benches; ``SIBLING=64b``
+points every other target at the 64-bit module.

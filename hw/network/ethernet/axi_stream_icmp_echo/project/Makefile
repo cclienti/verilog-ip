@@ -1,15 +1,20 @@
 # Copyright (C) 2013-2019 Christophe Clienti - All Rights Reserved
 
-TOP_MODULE        ?= axi_stream_icmp_echo
-TOP_FILE          ?= ../src/axi_stream_icmp_echo.sv
+# make <target> SIBLING=64b works on axi_stream_icmp_echo_64b instead, the
+# same function on a 64-bit stream: lint, synthesis and its own bench.
+SIBLING           ?=
+
+TOP_MODULE        ?= axi_stream_icmp_echo$(if $(SIBLING),_$(SIBLING))
+TOP_FILE          ?= ../src/$(TOP_MODULE).sv
 TOP_DEPS          ?=
 
-TESTBENCH_MODULE  ?= axi_stream_icmp_echo_tb
-TESTBENCH_FILE    ?= ../src/axi_stream_icmp_echo_tb.sv
-TESTBENCH_DEPS    ?= ../../axi_stream_ipv4_parser \
+TESTBENCH_MODULE  ?= $(TOP_MODULE)_tb
+TESTBENCH_FILE    ?= ../src/$(TESTBENCH_MODULE).sv
+TESTBENCH_DEPS    ?= ../src/axi_stream_icmp_echo_64b.sv \
+			../../axi_stream_ipv4_parser \
 			../../../../lib/axi_stream_packet_demux
 
-VIVADO_BOARDFILE  ?= axi_stream_icmp_echo.xdc
+VIVADO_BOARDFILE  ?= $(TOP_MODULE).xdc
 VIVADO_PROJECT_OOC ?= 1
 
 include ../../../../Makefiles/common.mk
@@ -17,3 +22,19 @@ include ../../../../Makefiles/wavedisp.mk
 include ../../../../Makefiles/iverilog.mk
 include ../../../../Makefiles/verilator.mk
 include ../../../../Makefiles/vivado.mk
+
+# check.iverilog and check.verilator also run the bench of the 64-bit
+# sibling, unless a sibling or TESTBENCH_MODULE was given on the command
+# line.
+OTHER_TESTBENCHES = axi_stream_icmp_echo_64b_tb
+
+ifeq ($(origin TESTBENCH_MODULE)$(SIBLING),file)
+check.iverilog: $(addprefix check.iverilog@,$(OTHER_TESTBENCHES))
+check.verilator: $(addprefix check.verilator@,$(OTHER_TESTBENCHES))
+endif
+
+check.iverilog@%:
+	@$(MAKE) --no-print-directory check.iverilog TESTBENCH_MODULE=$*
+
+check.verilator@%:
+	@$(MAKE) --no-print-directory check.verilator TESTBENCH_MODULE=$*

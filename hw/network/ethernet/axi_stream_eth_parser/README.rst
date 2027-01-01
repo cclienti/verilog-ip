@@ -54,3 +54,21 @@ Signals
 - ``m_sel``, ``m_dst_mac``, ``m_src_mac``, ``m_ethertype``,
   ``m_length``: decoded header side-band, stable for the whole payload
   frame.
+
+64-bit stream
+-------------
+
+``axi_stream_eth_parser_64b`` is the same parser on a 64-bit stream,
+for 10G Ethernet: byte ``n`` of a frame in beat ``n / 8``, lane ``n % 8``, lane 0 in
+the low bits. ``tkeep`` is read on the last beat only, where the lanes
+held start from lane 0; every other beat is full.
+The 14-byte header ends in the second beat, so the payload comes out
+six lanes down: each output beat joins the two top lanes of one input
+beat with the six low lanes of the next, and an input that ends in its
+two top lanes costs one more output beat. ``s_length`` and
+``m_length`` count bytes.
+
+Same parameters and ports, with a 64-bit ``tdata`` and an 8-bit
+``tkeep`` on both streams; ``LENGTH_WIDTH`` defaults to 15. ``make
+check.iverilog`` runs both benches; ``SIBLING=64b`` points every other
+target at the 64-bit module.
