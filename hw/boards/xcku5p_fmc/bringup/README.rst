@@ -113,6 +113,31 @@ Six pairs land on clock-capable pins (``HDGC``): ``IO1``, ``IO2`` and
 the board: read the silkscreen before wiring, since +5V is the pin
 beside it.
 
+The two supplies on the header, from the schematic, pages 17 and 20.
+The regulator ratings are the parts' nominal ones, not measurements,
+and no current was drawn from either rail here:
+
+- **+5V, pin 2.** A buck converter of its own, U21 (TLV62130, a 3 A
+  part), fed from the 12 V input and set to 5.0 V by its 105 k / 20 k
+  divider. The net appears nowhere else in the schematic: the header
+  is its only load. It goes to the pin directly, with no fuse and no
+  switch, through a single header pin, and a 2.54 mm pin is usually
+  rated around 3 A at best: count on 1 to 2 A.
+- **+3.3V, pins 39 and 40.** The board's main 3.3 V rail, U19
+  (TPS54821, an 8 A part), also direct to the pins. It is shared with
+  the 3.3 V banks, the Ethernet PHY, the QSFP28 cage, the FMC
+  connector and the regulator of the transceivers' auxiliary supply,
+  so what is left for the header depends on what is plugged in, and
+  was not worked out. A fault on these pins takes the FPGA's own I/O
+  supply down with it.
+
+Both rails are sequenced: +5V starts once the 0.85 V core supply is
+good, +3.3V after the 1.8 V one, and neither is present with the
+board off. Upstream, the 12 V input goes through a resettable fuse,
+F1 (``BSMD1812-300-24V``, 3 A hold by its part number), and the
+vendor's adapter is 12 V / 3 A: about 36 W for the whole board, header
+included.
+
 The UART echo and its limit
 ---------------------------
 
