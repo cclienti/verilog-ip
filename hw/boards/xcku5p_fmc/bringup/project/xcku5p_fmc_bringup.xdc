@@ -63,25 +63,33 @@ set_property IOSTANDARD LVCMOS18 [get_ports {phy_txc phy_tx_ctl phy_txd[*]}]
 set_property SLEW FAST [get_ports {phy_txc phy_tx_ctl phy_txd[*]}]
 
 # The receive clock, 125 MHz on a gigabit link, the only speed the MACs
-# handle. The Ethernet clock is derived from it by the MMCM, and Vivado
-# names that one itself.
+# handle. The Ethernet clock is derived from it by the MMCM, 1 ns late,
+# and Vivado names it after its net, eth_clock_mmcm. The MMCM's reset
+# and lock cross to and from sys_clk through synchronizers.
 create_clock -name rgmii_rxc -period 8.000 [get_ports phy_rxc]
 
 # Receive. The PHY's RXDLY strap is pulled up (R84): it sends RXC 2 ns
-# after the data, so each edge sits in the middle of a nibble. The
-# figures are the RGMII 2.0 ones for a delayed clock, 1.2 ns of setup
-# and of hold at the source; the Realtek datasheet was not at hand to
-# confirm them. Seen from the edge that launches a nibble, 4 ns before
-# the one that captures it, the data moves between 1.2 and 2.8 ns.
+# after the data, so each edge sits in the middle of a nibble, with at
+# least 1.2 ns of setup and of hold at its pins (TsetupT and TholdT,
+# RTL8211F-CG datasheet rev. 1.4, table 60). Seen from the edge that
+# launches a nibble, 4 ns before the one that captures it, the data
+# moves between 1.2 and 2.8 ns.
 set rgmii_rx_pins [get_ports {phy_rx_ctl phy_rxd[*]}]
 set_input_delay -clock rgmii_rxc -max 2.800 $rgmii_rx_pins
 set_input_delay -clock rgmii_rxc -min 1.200 $rgmii_rx_pins
 set_input_delay -clock rgmii_rxc -max 2.800 -clock_fall -add_delay $rgmii_rx_pins
 set_input_delay -clock rgmii_rxc -min 1.200 -clock_fall -add_delay $rgmii_rx_pins
 
+# The Ethernet clock is 1 ns late on RXC, and that needs no exception:
+# Vivado keeps the generated clock's edges at 0 and 4 ns and counts the
+# MMCM phase as clock path delay, so a nibble is still checked against
+# the opposite edge for setup and against its own for hold. A setup
+# multicycle on the same-edge paths was tried on the belief that the
+# edges had moved, and put the hold check a period late, at -7.4 ns.
+
 # Transmit. The PHY's TXDLY strap is pulled up (R86): it delays TXC
-# itself and wants it on the edges of the data, within the 0.5 ns of
-# skew RGMII 2.0 allows either way. TXC leaves through an output
+# itself and wants it on the edges of the data, within 0.5 ns either
+# way (TskewT, same table). TXC leaves through an output
 # register like the data; against the edge that launches a nibble the
 # pins may move from 0.5 ns before to 0.5 ns after, which the two
 # checks below express: setup against the opposite edge 4 ns later,

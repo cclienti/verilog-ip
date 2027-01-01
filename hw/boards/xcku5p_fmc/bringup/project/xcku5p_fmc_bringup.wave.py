@@ -31,7 +31,7 @@ def generator(internals=False):
 
         # The Ethernet seams only: the endpoint has its own wave file
         eth = blk.add(Group("Ethernet"))
-        eth.add(Disp(["eth_clock", "eth_locked", "eth_sreset"]))
+        eth.add(Disp(["eth_clock", "eth_locked", "eth_mmcm_rst", "eth_sreset"]))
         eth.add(Disp(["rx_ctl_rise", "rx_ctl_fall", "rxd_rise", "rxd_fall"]))
         eth.add(Disp(["mrx_tvalid", "mrx_tlast", "mrx_tdata", "mrx_tuser"]))
         eth.add(Disp(["ups_tvalid", "ups_tlast", "ups_tdata", "ups_tkeep", "ups_tuser"]))

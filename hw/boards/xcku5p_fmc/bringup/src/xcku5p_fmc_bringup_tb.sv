@@ -92,6 +92,7 @@ module xcku5p_fmc_bringup_tb;
 
     localparam int      ETH_BEAT_W    = 10;  // Ethernet heartbeat, 1024 cycles
     localparam int      ETH_STRETCH_W = 9;   // frame flash, 511 cycles
+    localparam int      ETH_RELOCK_W  = 8;   // MMCM retry, 256 system cycles
     localparam realtime RXC_NS        = 8.0; // 125 MHz
     localparam realtime ETH_BEAT_NS   = RXC_NS * (1 << ETH_BEAT_W);
     localparam realtime ETH_FLASH_NS  = RXC_NS * (1 << ETH_STRETCH_W);
@@ -137,7 +138,8 @@ module xcku5p_fmc_bringup_tb;
         .LOCAL_MAC     (LOCAL_MAC),
         .LOCAL_IP      (LOCAL_IP),
         .ETH_BEAT_W    (ETH_BEAT_W),
-        .ETH_STRETCH_W (ETH_STRETCH_W)
+        .ETH_STRETCH_W (ETH_STRETCH_W),
+        .ETH_RELOCK_W  (ETH_RELOCK_W)
     )
     xcku5p_fmc_bringup_inst
     (
@@ -691,13 +693,65 @@ module xcku5p_fmc_bringup_tb;
     realtime eth_beat_ns;
     logic    led3_before;
 
+    // The Ethernet logic must still be in reset when the MMCM locks:
+    // a reset that did not wait for the lock would have fallen by then
+    always @(posedge xcku5p_fmc_bringup_inst.eth_locked) begin
+        if (xcku5p_fmc_bringup_inst.eth_sreset !== 1'b1) begin
+            errors = errors + 1;
+            $error("Ethernet reset released before the MMCM locked");
+        end
+    end
+
+    integer mmcm_rst_cycles;
+    integer mmcm_rst_pulses;
+    logic   mmcm_rst_last;
+
     task automatic ethernet_tests;
         begin
             $display("xcku5p_fmc_bringup_tb: Ethernet");
             eth_phase  = 1'b1;
             phy_rxd    = 4'hD;
             phy_rx_ctl = 1'b0;
-            rxc_run    = 1'b1;
+
+            // RXC is stopped, as with no link: the MMCM cannot lock and
+            // is reset once per retry period, sixteen cycles each time
+            mmcm_rst_cycles = 0;
+            mmcm_rst_pulses = 0;
+            @(negedge xcku5p_fmc_bringup_inst.eth_mmcm_rst);
+            repeat (4 << ETH_RELOCK_W) begin
+                @(posedge sys_clk_p);
+                mmcm_rst_last = xcku5p_fmc_bringup_inst.eth_mmcm_rst;
+                #1;
+                if (xcku5p_fmc_bringup_inst.eth_mmcm_rst) mmcm_rst_cycles = mmcm_rst_cycles + 1;
+                if (xcku5p_fmc_bringup_inst.eth_mmcm_rst && !mmcm_rst_last) mmcm_rst_pulses = mmcm_rst_pulses + 1;
+            end
+            if (mmcm_rst_pulses != 4 || mmcm_rst_cycles != 64) begin
+                errors = errors + 1;
+                $error("MMCM reset without RXC: %0d pulses, %0d cycles, 4 and 64 expected",
+                       mmcm_rst_pulses, mmcm_rst_cycles);
+            end
+            if (xcku5p_fmc_bringup_inst.eth_locked) begin
+                errors = errors + 1;
+                $error("MMCM locked without RXC");
+            end
+
+            // With RXC it locks within a retry period and is left alone
+            rxc_run = 1'b1;
+            #((2 << ETH_RELOCK_W) * CLK_NS);
+            if (!xcku5p_fmc_bringup_inst.eth_locked) begin
+                errors = errors + 1;
+                $error("MMCM not locked two retry periods after RXC started");
+            end
+            mmcm_rst_cycles = 0;
+            repeat (4 << ETH_RELOCK_W) begin
+                @(posedge sys_clk_p);
+                #1;
+                if (xcku5p_fmc_bringup_inst.eth_mmcm_rst) mmcm_rst_cycles = mmcm_rst_cycles + 1;
+            end
+            if (mmcm_rst_cycles != 0) begin
+                errors = errors + 1;
+                $error("MMCM reset %0d cycles while locked", mmcm_rst_cycles);
+            end
 
             // LED4 is the Ethernet clock's heartbeat, and a key inverts it
             @(posedge led[3]);
@@ -755,6 +809,12 @@ module xcku5p_fmc_bringup_tb;
             // KEY1 silences the endpoint, which comes back after it
             key_n[0] = 1'b0;
             #(40 * RXC_NS);
+            // and it resets the MMCM, which loses its lock
+            if (!xcku5p_fmc_bringup_inst.eth_mmcm_rst || xcku5p_fmc_bringup_inst.eth_locked) begin
+                errors = errors + 1;
+                $error("KEY1 held: MMCM reset %b, locked %b, 1 and 0 expected",
+                       xcku5p_fmc_bringup_inst.eth_mmcm_rst, xcku5p_fmc_bringup_inst.eth_locked);
+            end
             send_arp(LOCAL_IP ^ 32'h1);
             send_ping(64, LOCAL_IP ^ 32'h100, 1'b0, -1);
             // The same two frames, now for this endpoint, and dropped
@@ -768,7 +828,7 @@ module xcku5p_fmc_bringup_tb;
                 $error("a frame was sent during reset");
             end
             key_n[0] = 1'b1;
-            #(40 * RXC_NS);
+            #(80 * RXC_NS);
             send_arp(LOCAL_IP);
             wait_replies("ARP request after reset");
             #(2 * ETH_FLASH_NS);

@@ -49,8 +49,8 @@
 //
 // The whole Ethernet datapath runs on RXC, the transmit side included:
 // one clock domain, no crossing, and TXC at the PHY's own frequency. An
-// MMCM sits on RXC only to cancel the clock insertion delay, which the
-// 1.2 ns the PHY leaves either side of an edge cannot absorb; it
+// MMCM sits on RXC only to place the clock at the pin registers, which
+// the 1.2 ns the PHY leaves either side of an edge does not forgive; it
 // multiplies by nothing. Nothing else here runs on that clock, so a
 // link down, or a PHY that stops RXC, stalls the Ethernet part alone.
 //
@@ -87,7 +87,8 @@ module xcku5p_fmc_bringup
     parameter logic [47:0] LOCAL_MAC = 48'h02_12_34_56_78_9B,       // locally administered
     parameter logic [31:0] LOCAL_IP  = {8'd192, 8'd168, 8'd90, 8'd43},
     parameter int ETH_BEAT_W    = 26,         // Ethernet clock heartbeat, ~1.9 Hz blink
-    parameter int ETH_STRETCH_W = 23          // frame activity stretch, ~67 ms
+    parameter int ETH_STRETCH_W = 23,         // frame activity stretch, ~67 ms
+    parameter int ETH_RELOCK_W  = 18          // MMCM retry period without lock, ~1.3 ms
 )
 (
     input logic        sys_clk_p,  // 200 MHz oscillator, T24
@@ -240,36 +241,67 @@ module xcku5p_fmc_bringup
 
     //-------------------------------------------
     // Ethernet clock: RXC through an MMCM whose
-    // feedback goes round the global buffer, so
-    // that the clock at the pin registers lines
-    // up with RXC at the pin. The feedback clock
-    // is the design's clock: same frequency, and
-    // one buffer instead of two. KEY1 resets the
-    // MMCM, which is the way out if it does not
-    // lock again after RXC stopped
+    // feedback goes round a global buffer, which
+    // cancels the clock insertion delay, and
+    // whose output is 45 degrees late, 1 ns. The
+    // delay cancelled alone left the clock 0.66 ns
+    // ahead of RXC at the pin registers, with the
+    // data 0.77 ns behind its pin: measured, setup
+    // failed by 0.31 ns with 1.61 ns of hold to
+    // spare. One nanosecond later is the step of
+    // 125 ps nearest to the middle.
+    //
+    // The PHY stops RXC when the link goes, and
+    // an MMCM that lost its input does not lock
+    // again by itself: while it is not locked it
+    // is reset once per retry period, sixteen
+    // system cycles at the end of each, and KEY1
+    // resets it as well
     //-------------------------------------------
     logic eth_clock;   // 125 MHz, RXC deskewed: the Ethernet clock
     logic eth_locked;  // the MMCM follows RXC
 
-    // eth_mmcm, eth_clock_bufg and phy_txc_oddr are named in the xdc:
-    // rename here and the constraints go silently missing
+    (* ASYNC_REG = "TRUE" *) logic [1:0] eth_locked_meta = '0;    // lock, in the system domain
+    logic [ETH_RELOCK_W-1:0]             eth_relock_cnt  = '0;    // time without lock
+    logic                                eth_mmcm_rst    = 1'b1;  // MMCM reset
+
+    always_ff @(posedge clock) begin
+        eth_locked_meta <= {eth_locked_meta[0], eth_locked};
+
+        if (sreset) begin
+            eth_relock_cnt <= '0;
+            eth_mmcm_rst   <= 1'b1;
+        end else if (eth_locked_meta[1]) begin
+            eth_relock_cnt <= '0;
+            eth_mmcm_rst   <= 1'b0;
+        end else begin
+            eth_relock_cnt <= eth_relock_cnt + 1'b1;
+            eth_mmcm_rst   <= &eth_relock_cnt[ETH_RELOCK_W-1:4];
+        end
+    end
+
+    // phy_txc_oddr is named in the xdc: rename here and the
+    // constraints go silently missing
 `ifdef SYNTHESIS
-    logic eth_fb;  // MMCM feedback output, before the global buffer
+    logic eth_fb_mmcm;     // MMCM feedback output, before its global buffer
+    logic eth_fb;          // MMCM feedback, after it
+    logic eth_clock_mmcm;  // MMCM output, 1 ns late, before its global buffer
 
     MMCME4_BASE
     #(
         .CLKIN1_PERIOD    (8.000),
         .DIVCLK_DIVIDE    (1),
         .CLKFBOUT_MULT_F  (8.000),   // VCO at 1000 MHz
-        .CLKOUT0_DIVIDE_F (8.000)
+        .CLKOUT0_DIVIDE_F (8.000),
+        .CLKOUT0_PHASE    (45.000)   // 1 ns late, in steps of 125 ps
     )
     eth_mmcm
     (
         .CLKIN1    (phy_rxc),
-        .CLKFBIN   (eth_clock),
-        .CLKFBOUT  (eth_fb),
+        .CLKFBIN   (eth_fb),
+        .CLKFBOUT  (eth_fb_mmcm),
         .CLKFBOUTB (),
-        .CLKOUT0   (),
+        .CLKOUT0   (eth_clock_mmcm),
         .CLKOUT0B  (),
         .CLKOUT1   (),
         .CLKOUT1B  (),
@@ -282,17 +314,35 @@ module xcku5p_fmc_bringup
         .CLKOUT6   (),
         .LOCKED    (eth_locked),
         .PWRDWN    (1'b0),
-        .RST       (sreset)
+        .RST       (eth_mmcm_rst)
+    );
+
+    BUFG eth_fb_bufg
+    (
+        .I (eth_fb_mmcm),
+        .O (eth_fb)
     );
 
     BUFG eth_clock_bufg
     (
-        .I (eth_fb),
+        .I (eth_clock_mmcm),
         .O (eth_clock)
     );
 `else
+    // Behavioural lock: 32 RXC cycles after the reset is released,
+    // longer than the Ethernet reset takes to fall by itself
+    logic [5:0] eth_lock_cnt = '0;
+
+    always_ff @(posedge phy_rxc or posedge eth_mmcm_rst) begin
+        if (eth_mmcm_rst) begin
+            eth_lock_cnt <= '0;
+        end else if (!eth_lock_cnt[5]) begin
+            eth_lock_cnt <= eth_lock_cnt + 1'b1;
+        end
+    end
+
     assign eth_clock  = phy_rxc;
-    assign eth_locked = 1'b1;
+    assign eth_locked = eth_lock_cnt[5];
 `endif
 
     //-------------------------------------------

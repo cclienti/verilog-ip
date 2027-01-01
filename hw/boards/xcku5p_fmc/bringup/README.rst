@@ -38,10 +38,17 @@ placed and routed, and loaded on the board over JTAG with Vivado
 The UART echo is measured on the board, and the LEDs and the keys were
 checked by eye there and behave as described above.
 
-**The Ethernet part is simulated and linted only.** It has not been
-through Vivado: the RGMII constraints are untested, no timing figure
-exists for it, and nothing was tried on the board. The figures below
-are those of the design without it.
+**The Ethernet part answers on the board**, with the transmit pins
+missing their timing constraint in Vivado; the figures are under
+`Ethernet`_. On the board, 2027-01-01, a PC on a gigabit USB adapter
+wired straight to the RJ45, default identity: the ARP request is
+answered with ``02:12:34:56:78:9b``, and 1000 echo requests at each of
+0, 1, 17, 56, 500 and 1472 data bytes, 2 ms apart, come back 1000 of
+1000, with no receive error counted by the PC over the 6004 frames.
+1473 data bytes, which the PC fragments, get no reply, as designed.
+Not tried: a stopped or renegotiated link, another link partner,
+temperature. The figures below are those of the design without
+Ethernet.
 
 On the board, 2026-12-31, from a script on ``/dev/ttyUSB1`` that reads
 while it writes, with the corrected ``simple_uart_rx`` (see below):
@@ -199,15 +206,55 @@ Three choices that a board run may reverse:
   RTL8211F keeps RXC running with no link is not known here; LED4
   shows it.
 - **An MMCM that multiplies by nothing.** The PHY leaves 1.2 ns either
-  side of an RXC edge (the RGMII 2.0 figure; the Realtek datasheet was
-  not at hand). A clock that reaches the pin registers through a
-  global buffer arrives later than the data by more than that, by an
-  amount estimated at 1.5 to 2 ns and not measured, so the MMCM is
-  there to cancel the insertion delay. KEY1 resets it: nothing else
-  does if it fails to lock again after RXC stopped.
+  side of an RXC edge (``TsetupT`` and ``TholdT``, RTL8211F-CG
+  datasheet rev. 1.4, table 60), which a clock delayed by a global
+  buffer does not fit in. The MMCM cancels that delay through its
+  feedback and then sets the clock 45 degrees late, 1 ns, which is
+  where the measurements below put the middle of the data. While it
+  is not locked it is reset every 1.3 ms, and by KEY1: an MMCM that
+  lost its input does not lock again by itself. The datasheet calls
+  RXC continuous; the LiteX port of this board says it stops with the
+  link.
 - **Gigabit only.** The MACs take one byte per clock. On a 10 or
   100 Mb/s link the PHY repeats each nibble on both edges and no frame
   is recognized.
+
+litex-boards carries this board as ``aliexpress_rk_xcku5p``, same
+PHY and same pins, and settles on the same three things: the MMCM
+with its feedback through a buffer, 45 degrees on the receive clock,
+and transmit data aligned with TXC. The retry of the lock comes from
+there.
+
+Measured, Vivado 2026.2 on ``xcku5p-ffvb676-2-i``, no error and no
+critical warning, three runs:
+
++------------------------------+-----------+-----------------------+
+| Worst slack, ns              | 0 degrees | 45 degrees, relock    |
++==============================+===========+=======================+
+| Receive pins, setup          | -0.308    | 0.663                 |
++------------------------------+-----------+-----------------------+
+| Receive pins, hold           | 1.611     | 0.624                 |
++------------------------------+-----------+-----------------------+
+| Transmit pins, setup         | -0.171    | -0.186                |
++------------------------------+-----------+-----------------------+
+| Transmit pins, hold          | -0.152    | -0.152                |
++------------------------------+-----------+-----------------------+
+| Ethernet logic, 8 ns, setup  | 3.040     | 2.841                 |
++------------------------------+-----------+-----------------------+
+| System logic, 5 ns, setup    | 3.278     | 2.988                 |
++------------------------------+-----------+-----------------------+
+
+The whole design is 3228 LUT, 3224 of them logic and 4 memory, 1509
+flops, 2 block RAM tiles, one MMCM and three global buffers.
+
+**The transmit pins do not meet their constraint**, on all five, by
+0.19 ns one way and 0.15 ns the other. The constraint is the
+datasheet's ``TskewT``, data within 0.5 ns of TXC either way. Data and
+TXC leave through the same kind of register on the same clock, so no
+phase moves one slack without costing the other: what fails is the
+spread the tool takes between the slowest and the fastest such
+register, 0.67 ns. On the one board tried the PHY does not mind: 6000
+replies, none lost.
 
 The UART echo and its limit
 ---------------------------
@@ -261,7 +308,13 @@ reset are checked one by one. What it cannot see is everything this
 design is for: the pins, the polarities and the oscillator itself.
 
 All of that runs with the PHY's receive clock stopped, as with no
-cable: the rest of the board does not depend on it. The bench then
+cable: the rest of the board does not depend on it. With the clock
+still stopped the MMCM's reset must pulse once per retry period,
+sixteen cycles each time, then stop once the clock runs and the lock
+is there, and the Ethernet reset must outlast the lock; nine
+mutations of that logic were run, eight failing the bench and the
+ninth equivalent, KEY1 reaching the Ethernet reset through the lock
+as well. The bench then
 plays the RTL8211F at 125 MHz with the timing its straps give, receive
 data moving 2 ns either side of each RXC edge and transmit data
 sampled 2 ns after each TXC edge. An ARP request and echo requests of
