@@ -112,7 +112,9 @@ AXI Stream
 | `axi_stream_reg_slice <axi_stream_reg_slice/README.rst>`_     | Register slice (skid buffer), registered     |
 |                                                               | tready, full throughput                      |
 +---------------------------------------------------------------+----------------------------------------------+
-| `crc32_lanes <crc32_lanes/README.rst>`_                       | CRC-32 step over the kept lanes of a beat    |
+| `axi_stream_head_trim <axi_stream_head_trim/README.rst>`_     | Remove the first N lanes of a frame, repack  |
++---------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_head_pad <axi_stream_head_pad/README.rst>`_       | Insert N lanes at the head of a frame        |
 +---------------------------------------------------------------+----------------------------------------------+
 | `axi_stream_packet_mux <axi_stream_packet_mux/README.rst>`_   | Frame-atomic round-robin merge of N streams  |
 +---------------------------------------------------------------+----------------------------------------------+
@@ -127,6 +129,8 @@ Utilities
 | Module                                                        | Description                                  |
 +===============================================================+==============================================+
 | `crc32 <crc32/README.rst>`_                                   | CRC-32 combinational step (poly/width param) |
++---------------------------------------------------------------+----------------------------------------------+
+| `crc32_lanes <crc32_lanes/README.rst>`_                       | CRC-32 step over the kept lanes of a beat    |
 +---------------------------------------------------------------+----------------------------------------------+
 | `misc <misc/README.rst>`_                                     | Math functions and simulation assertions     |
 +---------------------------------------------------------------+----------------------------------------------+
