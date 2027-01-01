@@ -56,6 +56,16 @@ server on its Zedboard (`tcp_endpoint
 <../../boards/zedboard/tcp_endpoint/README.rst>`_, `udp_endpoint
 <../../boards/zedboard/udp_endpoint/README.rst>`_).
 
+For 10G Ethernet the chain exists on a 64-bit stream as well, up to
+ICMP: the FCS generator and checker, both parsers and both responders
+each have a ``_64b`` sibling in their own directory, written by hand
+beside the byte-wide module, which is unchanged. Byte ``n`` of a frame
+is in beat ``n / 8``, lane ``n % 8``, with ``tkeep`` marking the lanes
+of the last beat. `axi_stream_eth_endpoint_64b
+<axi_stream_eth_endpoint_64b/README.rst>`__ wires them between the two
+streams of a MAC, which is not part of it. The UDP and TCP sockets are
+byte-wide only.
+
 The three demonstrators, measured on the same board, part, tool and
 clock (Zedboard, xc7z020-1, Vivado 2026.1, the whole datapath on the
 50 MHz RMII reference), all constraints met — the one
@@ -83,46 +93,48 @@ seams, which is where its remaining margin comes from. The
 connectionless transport costs about half of TCP's logic and the same
 block RAM.
 
-+---------------------------------------------------------------------+----------------------------------------------+
-| Module                                                              | Description                                  |
-+=====================================================================+==============================================+
-| `rmii_mac_rx <rmii_mac_rx/README.rst>`_                             | RMII MAC Receiver (2-bit AXI stream)         |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `rmii_mac_tx <rmii_mac_tx/README.rst>`_                             | RMII MAC Transmitter (2-bit AXI stream)      |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `axi_stream_eth_fcs_gen <axi_stream_eth_fcs_gen/README.rst>`_       | FCS generator with minimum-frame padding     |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `axi_stream_eth_fcs_check <axi_stream_eth_fcs_check/README.rst>`_   | FCS checker and stripper                     |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `axi_stream_eth_parser <axi_stream_eth_parser/README.rst>`_         | Header parser, EtherType select for the demux|
-+---------------------------------------------------------------------+----------------------------------------------+
-| `axi_stream_eth_arp <axi_stream_eth_arp/README.rst>`_               | ARP responder with a learn side-band         |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `axi_stream_ipv4_parser <axi_stream_ipv4_parser/README.rst>`_       | IPv4 parser, protocol select for the demux   |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `axi_stream_icmp_echo <axi_stream_icmp_echo/README.rst>`_           | ICMP echo responder with payload buffer      |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `tcp_connection_fsm <tcp_connection_fsm/README.rst>`_               | TCP connection state machine, passive server |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `tcp_model <tcp_model/README.rst>`_                                 | Bench-side TCP/IP frame model package        |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `tcp_tx_frame <tcp_tx_frame/README.rst>`_                           | TCP transmit frame builder, one segment      |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `tcp_rx_parser <tcp_rx_parser/README.rst>`_                         | TCP receive segment parser and validator     |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `axi_stream_tcp_socket <axi_stream_tcp_socket/README.rst>`_         | One passive TCP connection, echo use case    |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `rmii_eth_tcp_endpoint <rmii_eth_tcp_endpoint/README.rst>`_         | The stack with a TCP transport, echo server  |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `udp_model <udp_model/README.rst>`_                                 | Bench-side UDP/IP frame model package        |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `axi_stream_udp_socket <axi_stream_udp_socket/README.rst>`_         | One UDP listener, per-datagram addressing    |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `rmii_eth_udp_endpoint <rmii_eth_udp_endpoint/README.rst>`_         | The stack with a UDP transport, echo server  |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `rmii_eth_endpoint <rmii_eth_endpoint/README.rst>`_                 | The whole stack between the RMII PHY pins    |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `rgmii_mac_rx <rgmii_mac_rx/README.rst>`_                           | RGMII MAC Receiver, gigabit (8-bit stream)   |
-+---------------------------------------------------------------------+----------------------------------------------+
-| `rgmii_mac_tx <rgmii_mac_tx/README.rst>`_                           | RGMII MAC Transmitter, gigabit (8-bit)       |
-+---------------------------------------------------------------------+----------------------------------------------+
++------------------------------------------------------------------------+----------------------------------------------+
+| Module                                                                 | Description                                  |
++========================================================================+==============================================+
+| `rmii_mac_rx <rmii_mac_rx/README.rst>`_                                | RMII MAC Receiver (2-bit AXI stream)         |
++------------------------------------------------------------------------+----------------------------------------------+
+| `rmii_mac_tx <rmii_mac_tx/README.rst>`_                                | RMII MAC Transmitter (2-bit AXI stream)      |
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_eth_fcs_gen <axi_stream_eth_fcs_gen/README.rst>`_          | FCS generator with minimum-frame padding     |
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_eth_fcs_check <axi_stream_eth_fcs_check/README.rst>`_      | FCS checker and stripper                     |
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_eth_parser <axi_stream_eth_parser/README.rst>`_            | Header parser, EtherType select for the demux|
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_eth_arp <axi_stream_eth_arp/README.rst>`_                  | ARP responder with a learn side-band         |
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_ipv4_parser <axi_stream_ipv4_parser/README.rst>`_          | IPv4 parser, protocol select for the demux   |
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_icmp_echo <axi_stream_icmp_echo/README.rst>`_              | ICMP echo responder with payload buffer      |
++------------------------------------------------------------------------+----------------------------------------------+
+| `tcp_connection_fsm <tcp_connection_fsm/README.rst>`_                  | TCP connection state machine, passive server |
++------------------------------------------------------------------------+----------------------------------------------+
+| `tcp_model <tcp_model/README.rst>`_                                    | Bench-side TCP/IP frame model package        |
++------------------------------------------------------------------------+----------------------------------------------+
+| `tcp_tx_frame <tcp_tx_frame/README.rst>`_                              | TCP transmit frame builder, one segment      |
++------------------------------------------------------------------------+----------------------------------------------+
+| `tcp_rx_parser <tcp_rx_parser/README.rst>`_                            | TCP receive segment parser and validator     |
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_tcp_socket <axi_stream_tcp_socket/README.rst>`_            | One passive TCP connection, echo use case    |
++------------------------------------------------------------------------+----------------------------------------------+
+| `rmii_eth_tcp_endpoint <rmii_eth_tcp_endpoint/README.rst>`_            | The stack with a TCP transport, echo server  |
++------------------------------------------------------------------------+----------------------------------------------+
+| `udp_model <udp_model/README.rst>`_                                    | Bench-side UDP/IP frame model package        |
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_udp_socket <axi_stream_udp_socket/README.rst>`_            | One UDP listener, per-datagram addressing    |
++------------------------------------------------------------------------+----------------------------------------------+
+| `rmii_eth_udp_endpoint <rmii_eth_udp_endpoint/README.rst>`_            | The stack with a UDP transport, echo server  |
++------------------------------------------------------------------------+----------------------------------------------+
+| `rmii_eth_endpoint <rmii_eth_endpoint/README.rst>`_                    | The whole stack between the RMII PHY pins    |
++------------------------------------------------------------------------+----------------------------------------------+
+| `rgmii_mac_rx <rgmii_mac_rx/README.rst>`_                              | RGMII MAC Receiver, gigabit (8-bit stream)   |
++------------------------------------------------------------------------+----------------------------------------------+
+| `rgmii_mac_tx <rgmii_mac_tx/README.rst>`_                              | RGMII MAC Transmitter, gigabit (8-bit stream)|
++------------------------------------------------------------------------+----------------------------------------------+
+| `axi_stream_eth_endpoint_64b <axi_stream_eth_endpoint_64b/README.rst>`_| ARP/ICMP endpoint on a 64-bit stream, no MAC |
++------------------------------------------------------------------------+----------------------------------------------+
