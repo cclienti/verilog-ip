@@ -27,19 +27,22 @@ What the board shows once the bitstream is loaded:
 
 Status: simulated, linted, placed and routed, and loaded on the board
 over JTAG with Vivado 2026.2 (one device in the chain, ``xcku5p_0``,
-IDCODE ``04A62093``). **The UART echo is verified on the board; the
-LEDs and the keys have not been looked at yet**, so the two polarities
-below are still the vendor's word.
+IDCODE ``04A62093``). The UART echo is measured on the board, and the
+LEDs and the keys were checked by eye there and behave as described
+above.
 
-On the board, 2026-12-31, from a script on ``/dev/ttyUSB1``: six
-single bytes echoed 6/6, and unbroken bursts of 16 and 256 bytes came
-back identical. A burst of 4096 did not: 4091 bytes back, the first
-wrong one at byte 379 — the receiver limit described below, one run.
+On the board, 2026-12-31, from a script on ``/dev/ttyUSB1`` that reads
+while it writes, with the corrected ``simple_uart_rx`` (see below):
+six single bytes echoed 6/6, bursts of 16 and 256 bytes back
+identical, and of 65536 bytes sent in one unbroken stream 65505 came
+back, none corrupted and 31 missing, one every 2101 or 2102 bytes.
+The same 65536 bytes with a 5 ms pause every 1024 came back complete.
 
 Measured, Vivado 2026.2 on ``xcku5p-ffvb676-2-i``, all constraints
-met: setup slack 3.562 ns of the 5 ns period, hold 0.033 ns; 140 LUT,
-all logic, 186 flops, no block RAM; DRC with 0 errors and no critical
-warning.
+met: setup slack 3.564 ns of the 5 ns period, hold 0.014 ns; 136 LUT,
+all logic, 178 flops, no block RAM; no error and no critical warning.
+With the receiver as it was before its correction: 3.562 ns, 0.033 ns,
+140 LUT and 186 flops.
 
 The board
 ---------
@@ -49,17 +52,16 @@ commented out: a reference to copy from, generated from the vendor's
 ``docs/Pinout.md``. Each project keeps its own ``.xdc`` with the pins
 it uses.
 
-What is taken from the vendor's files rather than checked:
+What comes from the vendor's files, and how far it is checked:
 
 - **Polarities.** The keys read low when pressed and the LEDs light on
   a high level, as the vendor's ``01_LED`` and ``02_key_led`` examples
-  use them. The schematic was not read; the first run settles it, and
-  a wrong guess shows at once — LED4 lit with no key held, or the
-  design stuck in reset.
+  use them. Confirmed on the board with this design; the schematic
+  was not read.
 - **I/O standards.** ``LVCMOS33`` for the keys, the LEDs and the UART
   (banks 84 and 86), ``DIFF_SSTL12`` for the oscillator, which sits in
-  bank 65 with the DDR4 address pins. The banks' supplies were not
-  measured.
+  bank 65 with the DDR4 address pins. The design works with them; the
+  banks' supplies were not measured.
 
 The USB debug port is one FT2232H, ``0403:6010``: channel A is the
 JTAG cable, which ``hw_server`` takes from the kernel's serial driver
@@ -76,19 +78,22 @@ The UART echo and its limit
 ---------------------------
 
 A received byte waits in a one-byte register until the transmitter is
-free, then goes out. That is enough for typed characters and for a
-host at the nominal rate or slower.
+free, then goes out. One byte is all it holds: a host that keeps
+sending faster than this transmitter drains ends up overwriting it,
+since nothing stops a UART without flow control. That is the byte
+lost every 2101 on the board: the adapter sends about 0.05 % faster
+than this transmitter echoes, gains one frame in 2101, and the
+register is overwritten once. Any pause lets the transmitter catch
+up. A deeper buffer would only move the figure, so it stays one byte.
 
-An unbroken stream from a host even slightly *faster* than this
-clock's 115200 baud is not received reliably, and that is a limit of
-``simple_uart_rx``, not of this wrapper: the receiver returns to idle
-at the end of its own stop bit, so each back-to-back frame is taken a
-little later than the one before, until a bit slips. In simulation
-with a host 2 % fast, the third frame of a burst is corrupted. A real
-adapter is far closer than 2 %, so the slip would take many more
-frames, but pasting a long text into the terminal is exactly that
-case. On this board the one burst long enough to show it went wrong at
-byte 379.
+This bench is what found a fault in ``simple_uart_rx``: the receiver
+was ready for a start bit only at the end of its own stop bit, so
+against a faster host each back-to-back frame was taken a little later
+than the one before, until a bit slipped — the third frame at 2 % in
+simulation, and on the board a 4096-byte burst went wrong at byte 379.
+The receiver now returns to idle at the center of the stop bit, its
+own bench runs 200 frames in a row up to 4 % either side, and the
+65536 bytes above came back with none corrupted.
 
 Build and run
 -------------
@@ -113,9 +118,9 @@ The testbench plays the board around the wrapper — the oscillator,
 the keys, a host on the serial port — with the real clock and baud
 rate, so a wrong divider shows there as it would on the board. The
 host is swept over three bit times, nominal and 2 % either side, with
-single bytes and back-to-back bursts; the burst from the fast host is
-two frames long, for the reason above, and is the one case that makes
-a byte wait in the hold register. Each echo is compared byte for byte,
+single bytes and back-to-back bursts of eight; the bursts from the
+fast host are the one case that makes a byte wait in the hold
+register. Each echo is compared byte for byte,
 the transmit bit time is measured, and the LEDs, the keys and the
 reset are checked one by one. What it cannot see is everything this
 design is for: the pins, the polarities and the oscillator itself.

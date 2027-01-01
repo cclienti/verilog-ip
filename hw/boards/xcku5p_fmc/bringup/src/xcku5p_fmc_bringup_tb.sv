@@ -28,17 +28,14 @@
 // The host is swept over three bit times, nominal and 2 % either side:
 // a UART that only works against a transmitter derived from its own
 // clock has proved nothing. At each one it sends single bytes, then
-// bursts with no gap between frames: eight frames at the nominal and
-// the slow rate, two at the fast one.
+// bursts of eight frames with no gap between them.
 //
-// Two only, and that is a limit of simple_uart_rx, not of the wrapper:
-// it returns to idle at the end of its own stop bit, so against a
-// faster host each frame of an unbroken stream is taken a little later
-// than the one before, until a bit slips -- the third frame at 2 %,
-// where the first version of this bench found it. The fast pair is
-// nevertheless the one case where the wrapper's hold register is
-// used: the second byte arrives before the first echo has left, where
-// at the other two rates the transmitter is always free in time.
+// The fast bursts are the one case where the wrapper's hold register
+// is used: a byte arrives before the previous echo has left, where at
+// the other two rates the transmitter is always free in time. They are
+// also what found, at two frames long, that simple_uart_rx slipped a
+// bit on the third frame of such a stream; the receiver has been
+// corrected since.
 //
 // Checked: every byte comes back, in order, and nothing else does; the
 // transmit line idles high; its bit time is the nominal one, measured
@@ -316,7 +313,7 @@ module xcku5p_fmc_bringup_tb;
 
         // The host, at the nominal rate and 2 % either side
         uart_tests(HOST_NOMINAL, 8);
-        uart_tests(HOST_FAST,    2);
+        uart_tests(HOST_FAST,    8);
         uart_tests(HOST_SLOW,    8);
 
         // LED4 follows KEY2, KEY3 and KEY4, one at a time

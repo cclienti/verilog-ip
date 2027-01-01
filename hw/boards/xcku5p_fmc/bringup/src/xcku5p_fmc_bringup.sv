@@ -35,19 +35,15 @@
 //     echoed.
 //
 // The keys read low when pressed and the LEDs light on a high level.
-// Both polarities are taken from the vendor's example designs, not
-// from the schematic; the first run on the board is what confirms
-// them.
+// Both polarities are taken from the vendor's example designs and
+// were confirmed on the board with this design.
 //
 // The echo holds one byte: a byte that arrives while the previous one
-// is still being sent waits in a register.
-//
-// Typed characters are what this is for. An unbroken stream from a
-// host even slightly faster than this clock's 115200 is not received
-// reliably: simple_uart_rx returns to idle at the end of its own stop
-// bit, so each back-to-back frame is taken a little later than the one
-// before until a bit slips -- three frames at 2 % in simulation. That
-// is the receiver's limit, not this wrapper's.
+// is still being sent waits in a register. One byte is all it holds:
+// a host that keeps sending faster than this transmitter drains ends
+// up overwriting it, since nothing stops a UART without flow control.
+// At 2 % fast that is about fifty back-to-back frames by the
+// arithmetic, a fifth of a bit time lost per frame; not simulated.
 
 `timescale 1 ns / 100 ps
 
