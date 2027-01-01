@@ -2,7 +2,12 @@
 
 TOP_MODULE        ?= xcku5p_fmc_bringup
 TOP_FILE          ?= ../src/xcku5p_fmc_bringup.sv
-TOP_DEPS          ?= ../../../../lib/simple_uart
+TOP_DEPS          ?= ../../../../lib/simple_uart \
+			../../../../lib/axi_stream_upsizer \
+			../../../../lib/axi_stream_downsizer \
+			../../../../network/ethernet/rgmii_mac_rx \
+			../../../../network/ethernet/rgmii_mac_tx \
+			../../../../network/ethernet/axi_stream_eth_endpoint_64b
 
 TESTBENCH_MODULE  ?= xcku5p_fmc_bringup_tb
 TESTBENCH_FILE    ?= ../src/xcku5p_fmc_bringup_tb.sv

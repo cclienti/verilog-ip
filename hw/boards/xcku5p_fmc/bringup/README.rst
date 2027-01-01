@@ -8,9 +8,10 @@ First design for the OpenSourceSDRLab `XCKU5P-FMC
 <https://opensourcesdrlab.com/products/opensourcesdrlab-ku5p-fpga-development-board-xcku5p-fmc-hpc-qsfp28-100g-optical-port-pcie30>`_
 board, a Kintex UltraScale+ XCKU5P-2FFVB676I card. It proves the board's basic
 resources and this repository's flow on the part, and nothing else:
-the 200 MHz differential oscillator, the four LEDs, the four keys, and
+the 200 MHz differential oscillator, the four LEDs, the four keys,
 the UART behind the FT2232HQ of the USB Type-C debug port, echoed
-through `simple_uart <../../../lib/simple_uart/README.rst>`_.
+through `simple_uart <../../../lib/simple_uart/README.rst>`_, and the
+Gigabit Ethernet port, which answers ARP and ping.
 
 What the board shows once the bitstream is loaded:
 
@@ -24,12 +25,23 @@ What the board shows once the bitstream is loaded:
 - **LED4** is lit while KEY2, KEY3 or KEY4 is held.
 - **KEY1** is the reset: while it is held the heartbeat stops and
   nothing is echoed.
+- On a gigabit link the board answers ``arping`` and ``ping`` at
+  192.168.90.43, MAC 02:12:34:56:78:9B. **LED4** blinks at about
+  1.9 Hz while the PHY's receive clock runs and the MMCM behind it is
+  locked, a key then inverting it. **LED2** also flashes on every
+  frame the MAC receives without error, **LED3** on every frame it
+  sends.
 
-Status: simulated, linted, placed and routed, and loaded on the board
-over JTAG with Vivado 2026.2 (one device in the chain, ``xcku5p_0``,
-IDCODE ``04A62093``). The UART echo is measured on the board, and the
-LEDs and the keys were checked by eye there and behave as described
-above.
+Status: the oscillator, LED, key and UART part is simulated, linted,
+placed and routed, and loaded on the board over JTAG with Vivado
+2026.2 (one device in the chain, ``xcku5p_0``, IDCODE ``04A62093``).
+The UART echo is measured on the board, and the LEDs and the keys were
+checked by eye there and behave as described above.
+
+**The Ethernet part is simulated and linted only.** It has not been
+through Vivado: the RGMII constraints are untested, no timing figure
+exists for it, and nothing was tried on the board. The figures below
+are those of the design without it.
 
 On the board, 2026-12-31, from a script on ``/dev/ttyUSB1`` that reads
 while it writes, with the corrected ``simple_uart_rx`` (see below):
@@ -144,6 +156,59 @@ F1 (``BSMD1812-300-24V``, 3 A hold by its part number), and the
 vendor's adapter is 12 V / 3 A: about 36 W for the whole board, header
 included.
 
+Ethernet
+--------
+
+The PHY is an RTL8211F on RGMII, in bank 66. Read on the schematic,
+page 14, since the vendor has no Ethernet example:
+
+- **Both internal clock delays are on.** ``RXDLY`` and ``TXDLY`` are
+  strapped high (R84 and R86, 4.7 k to the PHY's I/O supply). The PHY
+  sends RXC 2 ns after the receive data, in the middle of each nibble,
+  and wants TXC on the edges of the transmit data, which it delays
+  itself.
+- **I/O at 1.8 V.** The PHY's I/O supply is ``VCC_ADJ1``, the FMC's
+  VADJ, hence ``LVCMOS18``; a board whose RA resistor was changed for
+  1.2 V needs another standard.
+- **No reset from the FPGA.** ``PHYRSTB`` is pulled up to 3.3 V and
+  goes nowhere else; the interrupt pin is not routed either.
+- **MDIO address 1** (``PHYAD0`` high, the other two low). MDC and MDIO
+  reach the FPGA and are left out of the design: the PHY runs on its
+  straps and on auto-negotiation.
+
+The datapath, all of it on the PHY's receive clock::
+
+  RGMII pins -> DDR registers -> rgmii_mac_rx -> axi_stream_upsizer (8 -> 64)
+             -> axi_stream_eth_endpoint_64b
+             -> axi_stream_downsizer (64 -> 8) -> rgmii_mac_tx -> DDR registers
+
+`rgmii_mac_rx <../../../network/ethernet/rgmii_mac_rx/README.rst>`_ and
+`rgmii_mac_tx <../../../network/ethernet/rgmii_mac_tx/README.rst>`_ are
+byte-wide; `axi_stream_eth_endpoint_64b
+<../../../network/ethernet/axi_stream_eth_endpoint_64b/README.rst>`_ is
+the ARP and ICMP echo endpoint on a 64-bit stream. The downsizer takes
+one beat every eight clocks, which is the rate of the wire: in
+simulation the transmit MAC never waited for a byte, from the shortest
+reply to a 1514-byte one.
+
+Three choices that a board run may reverse:
+
+- **One clock, the PHY's.** Receive and transmit both run on RXC, so
+  there is no clock crossing and TXC is at the PHY's own frequency.
+  The price is that the Ethernet part stops with RXC. Whether the
+  RTL8211F keeps RXC running with no link is not known here; LED4
+  shows it.
+- **An MMCM that multiplies by nothing.** The PHY leaves 1.2 ns either
+  side of an RXC edge (the RGMII 2.0 figure; the Realtek datasheet was
+  not at hand). A clock that reaches the pin registers through a
+  global buffer arrives later than the data by more than that, by an
+  amount estimated at 1.5 to 2 ns and not measured, so the MMCM is
+  there to cancel the insertion delay. KEY1 resets it: nothing else
+  does if it fails to lock again after RXC stopped.
+- **Gigabit only.** The MACs take one byte per clock. On a 10 or
+  100 Mb/s link the PHY repeats each nibble on both edges and no frame
+  is recognized.
+
 The UART echo and its limit
 ---------------------------
 
@@ -194,3 +259,22 @@ register. Each echo is compared byte for byte,
 the transmit bit time is measured, and the LEDs, the keys and the
 reset are checked one by one. What it cannot see is everything this
 design is for: the pins, the polarities and the oscillator itself.
+
+All of that runs with the PHY's receive clock stopped, as with no
+cable: the rest of the board does not depend on it. The bench then
+plays the RTL8211F at 125 MHz with the timing its straps give, receive
+data moving 2 ns either side of each RXC edge and transmit data
+sampled 2 ns after each TXC edge. An ARP request and echo requests of
+8 to 1480 message bytes are answered, each reply compared byte for
+byte with a model, preamble, padding and FCS included; three requests
+with the minimum gap get three replies; a wrong FCS, RX_ER on a byte,
+another destination IP and an ARP request for another IP get none;
+KEY1 silences the endpoint. The bench gives the endpoint an identity
+that is not the default one, so that parameters wired to a constant
+would show. Twenty mutations of the wrapper's Ethernet part were run
+against it, each one failing the bench.
+
+The pin registers and the MMCM are device primitives, replaced in
+simulation by a behavioural equivalent written beside them: the bench
+proves the logic and the nibble order, not the primitives' wiring or
+the pin timing, which only a Vivado run and the board can.

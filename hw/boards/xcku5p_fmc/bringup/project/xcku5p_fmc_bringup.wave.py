@@ -16,6 +16,8 @@ def generator(internals=False):
     blk.add(Disp("key_n"))
     blk.add(Disp("uart_rx"))
     blk.add(Disp("uart_tx"))
+    blk.add(Disp(["phy_rxc", "phy_rx_ctl", "phy_rxd"]))
+    blk.add(Disp(["phy_txc", "phy_tx_ctl", "phy_txd"]))
     blk.add(Disp("led"))
 
     if internals:
@@ -26,5 +28,16 @@ def generator(internals=False):
         internal.add(Disp(["hold", "hold_valid", "tx_busy"]))
         internal.add(Disp(["tx_value", "tx_write", "tx_done"]))
         internal.add(Disp(["beat_cnt", "rx_stretch", "tx_stretch"]))
+
+        # The Ethernet seams only: the endpoint has its own wave file
+        eth = blk.add(Group("Ethernet"))
+        eth.add(Disp(["eth_clock", "eth_locked", "eth_sreset"]))
+        eth.add(Disp(["rx_ctl_rise", "rx_ctl_fall", "rxd_rise", "rxd_fall"]))
+        eth.add(Disp(["mrx_tvalid", "mrx_tlast", "mrx_tdata", "mrx_tuser"]))
+        eth.add(Disp(["ups_tvalid", "ups_tlast", "ups_tdata", "ups_tkeep", "ups_tuser"]))
+        eth.add(Disp(["ep_tvalid", "ep_tlast", "ep_tdata", "ep_tkeep", "ep_tuser", "ep_tready"]))
+        eth.add(Disp(["mtx_tvalid", "mtx_tlast", "mtx_tdata", "mtx_tuser", "mtx_tready"]))
+        eth.add(Disp(["gmii_tx_en", "gmii_tx_er", "gmii_txd"]))
+        eth.add(Disp(["eth_beat_cnt", "eth_rx_stretch", "eth_tx_stretch"]))
 
     return blk

@@ -15,7 +15,7 @@
 // File          : xcku5p_fmc_bringup_tb.sv
 // Author        : Christophe Clienti <cclienti@wavecruncher.net>
 // Created       : 2026-12-31
-// Last modified : 2026-12-31
+// Last modified : 2027-01-01
 //-----------------------------------------------------------------------------
 // Description :
 // The bench plays the board around the wrapper: the 200 MHz oscillator,
@@ -45,6 +45,26 @@
 // stretch; LED4 follows each of KEY2..KEY4 and no other
 // key; KEY1 stops the heartbeat, drops a byte sent meanwhile, and the
 // echo works again once it is released.
+//
+// All of that runs with the PHY's receive clock stopped, as with no
+// cable plugged in: the rest of the board must not depend on it. The
+// bench then plays the RTL8211F, at the real 125 MHz and with the
+// timing its straps give on this board: receive data moving 2 ns
+// before and after each RXC edge, transmit data sampled 2 ns after
+// each TXC edge. Frames go in with preamble and FCS; what comes out
+// is compared with a model, byte for byte, preamble, padding and FCS
+// included, and TX_ER must never show.
+//
+// Checked there: LED4 blinks at the Ethernet divider's period and a
+// key inverts it; an ARP request for the local IP is answered; echo
+// requests are answered for message lengths either side of the
+// minimum frame and of the eight-byte beat, and at the largest an
+// untagged frame carries; three requests with the minimum gap between
+// them get three replies; a wrong FCS, RX_ER on a byte, another
+// destination IP and an ARP request for another IP get none; the
+// receive LED flashes for every frame taken without error and the
+// transmit LED only for a reply; KEY1 silences the endpoint, which
+// answers again once it is released.
 
 `timescale 1 ns / 100 ps
 
@@ -64,6 +84,20 @@ module xcku5p_fmc_bringup_tb;
     localparam realtime FLASH_NS  = CLK_NS * (1 << STRETCH_W);
 
     localparam int      MAX_BYTES = 256;
+
+    // Not the wrapper's defaults: an identity wired to a constant
+    // instead of the parameters would answer for the wrong one
+    localparam logic [47:0] LOCAL_MAC = 48'h02_12_34_56_78_C4;
+    localparam logic [31:0] LOCAL_IP  = {8'd192, 8'd168, 8'd90, 8'd77};
+
+    localparam int      ETH_BEAT_W    = 10;  // Ethernet heartbeat, 1024 cycles
+    localparam int      ETH_STRETCH_W = 9;   // frame flash, 511 cycles
+    localparam realtime RXC_NS        = 8.0; // 125 MHz
+    localparam realtime ETH_BEAT_NS   = RXC_NS * (1 << ETH_BEAT_W);
+    localparam realtime ETH_FLASH_NS  = RXC_NS * (1 << ETH_STRETCH_W);
+
+    localparam int      MAX_FRAME   = 1600;  // bytes, FCS included
+    localparam int      MAX_REPLIES = 64;
 
     integer errors = 0;
 
@@ -89,19 +123,36 @@ module xcku5p_fmc_bringup_tb;
     logic       host_rx;  // the host's receive line, the board's uart_tx
     logic [3:0] led;
 
+    logic       phy_rxc;
+    logic       phy_rx_ctl;
+    logic [3:0] phy_rxd;
+    logic       phy_txc;
+    logic       phy_tx_ctl;
+    logic [3:0] phy_txd;
+
     xcku5p_fmc_bringup
     #(
-        .BEAT_W    (BEAT_W),
-        .STRETCH_W (STRETCH_W)
+        .BEAT_W        (BEAT_W),
+        .STRETCH_W     (STRETCH_W),
+        .LOCAL_MAC     (LOCAL_MAC),
+        .LOCAL_IP      (LOCAL_IP),
+        .ETH_BEAT_W    (ETH_BEAT_W),
+        .ETH_STRETCH_W (ETH_STRETCH_W)
     )
     xcku5p_fmc_bringup_inst
     (
-        .sys_clk_p (sys_clk_p),
-        .sys_clk_n (sys_clk_n),
-        .key_n     (key_n),
-        .uart_rx   (host_tx),
-        .uart_tx   (host_rx),
-        .led       (led)
+        .sys_clk_p  (sys_clk_p),
+        .sys_clk_n  (sys_clk_n),
+        .key_n      (key_n),
+        .uart_rx    (host_tx),
+        .uart_tx    (host_rx),
+        .phy_rxc    (phy_rxc),
+        .phy_rx_ctl (phy_rx_ctl),
+        .phy_rxd    (phy_rxd),
+        .phy_txc    (phy_txc),
+        .phy_tx_ctl (phy_tx_ctl),
+        .phy_txd    (phy_txd),
+        .led        (led)
     );
 
     //----------------------------------------------------------------
@@ -206,11 +257,12 @@ module xcku5p_fmc_bringup_tb;
     // one per byte each
     integer rx_flashes = 0;
     integer tx_flashes = 0;
+    logic   eth_phase  = 1'b0;  // the Ethernet tests: frames may overlap a reply
 
     always @(posedge led[1]) begin
         rx_flashes = rx_flashes + 1;
         #(CLK_NS);
-        if (led[2] !== 1'b0) begin
+        if (!eth_phase && led[2] !== 1'b0) begin
             errors = errors + 1;
             $error("receive flash %0d: the transmit LED was already lit", rx_flashes);
         end
@@ -291,6 +343,447 @@ module xcku5p_fmc_bringup_tb;
         end
     endtask
 
+    //----------------------------------------------------------------
+    // The PHY. Its receive clock is stopped until the Ethernet tests
+    //----------------------------------------------------------------
+    logic rxc_run = 1'b0;
+
+    initial phy_rxc = 0;
+
+    always
+        #(RXC_NS / 2) phy_rxc = rxc_run && !phy_rxc;
+
+    // Bit-serial CRC-32 reference, one byte, LSB first
+    function automatic logic [31:0] crc_byte(input logic [31:0] crc, input logic [7:0] b);
+        logic [31:0] c;
+        c = crc;
+        for (int i = 0; i < 8; i++) begin
+            c = (c[0] ^ b[i]) ? (c >> 1) ^ 32'hEDB88320 : c >> 1;
+        end
+        return c;
+    endfunction
+
+    // Two frame buffers: the request being built and sent, and the
+    // reply it calls for
+    logic [7:0] req [0:MAX_FRAME-1];
+    logic [7:0] rpl [0:MAX_FRAME-1];
+
+    // Replies owed, in order, FCS included
+    logic [7:0] rep_data [0:MAX_REPLIES*MAX_FRAME-1];
+    integer     rep_len  [0:MAX_REPLIES-1];
+    integer     rep_expected = 0;
+    integer     rep_checked  = 0;
+
+    // Internet checksum of nbytes bytes of the request or reply buffer
+    function automatic logic [15:0] inet_csum(input logic is_reply, input integer start,
+                                              input integer nbytes);
+        logic [31:0] sum;
+        logic [7:0]  hi;
+        logic [7:0]  lo;
+        sum = 0;
+        for (int i = 0; i < nbytes; i += 2) begin
+            hi  = is_reply ? rpl[start + i] : req[start + i];
+            lo  = (i + 1 < nbytes) ? (is_reply ? rpl[start + i + 1] : req[start + i + 1]) : 8'h00;
+            sum = sum + {16'h0, hi, lo};
+        end
+        sum = (sum & 32'hFFFF) + (sum >> 16);
+        sum = (sum & 32'hFFFF) + (sum >> 16);
+        return ~sum[15:0];
+    endfunction
+
+    // The reply buffer, padded to the minimum frame, with its FCS,
+    // queued as owed
+    task automatic expect_reply(input integer nbytes);
+        logic [31:0] c;
+        integer      n;
+        begin
+            n = nbytes;
+            while (n < 60) begin
+                rpl[n] = 8'h00;
+                n = n + 1;
+            end
+            c = 32'hFFFFFFFF;
+            for (int i = 0; i < n; i++) c = crc_byte(c, rpl[i]);
+            c = ~c;
+            for (int i = 0; i < 4; i++) rpl[n + i] = c[8*i +: 8];
+            for (int i = 0; i < n + 4; i++) rep_data[rep_expected*MAX_FRAME + i] = rpl[i];
+            rep_len[rep_expected] = n + 4;
+            rep_expected = rep_expected + 1;
+        end
+    endtask
+
+    // One byte on the receive pins: the low nibble 2 ns either side
+    // of the rising edge, the high one either side of the falling edge
+    task automatic phy_byte(input logic [7:0] value, input logic dv, input logic er);
+        begin
+            @(negedge phy_rxc);
+            #(RXC_NS / 4);
+            phy_rxd    = value[3:0];
+            phy_rx_ctl = dv;
+            @(posedge phy_rxc);
+            #(RXC_NS / 4);
+            phy_rxd    = value[7:4];
+            phy_rx_ctl = dv ^ er;
+        end
+    endtask
+
+    // The request buffer on the wire: padded to the minimum frame,
+    // FCS appended, behind a preamble, and followed by the minimum
+    // gap, during which the PHY shows its in-band status. bad_fcs
+    // flips one bit of the frame, er_at raises RX_ER on one byte.
+    task automatic phy_send(input integer nbytes, input logic bad_fcs, input integer er_at);
+        logic [31:0] c;
+        integer      n;
+        begin
+            n = nbytes;
+            while (n < 60) begin
+                req[n] = 8'h00;
+                n = n + 1;
+            end
+            c = 32'hFFFFFFFF;
+            for (int i = 0; i < n; i++) c = crc_byte(c, req[i]);
+            c = ~c;
+            for (int i = 0; i < 4; i++) req[n + i] = c[8*i +: 8];
+            if (bad_fcs) req[20] = req[20] ^ 8'h10;
+
+            for (int i = 0; i < 7; i++) phy_byte(8'h55, 1'b1, 1'b0);
+            phy_byte(8'hD5, 1'b1, 1'b0);
+            for (int i = 0; i < n + 4; i++) phy_byte(req[i], 1'b1, i == er_at);
+            for (int i = 0; i < 12; i++) phy_byte(8'hDD, 1'b0, 1'b0);
+        end
+    endtask
+
+    task automatic eth_header(input logic is_reply, input logic [47:0] dst,
+                              input logic [47:0] src, input logic [15:0] etype);
+        begin
+            for (int i = 0; i < 6; i++) begin
+                if (is_reply) begin
+                    rpl[i]     = dst[8*(5-i) +: 8];
+                    rpl[6 + i] = src[8*(5-i) +: 8];
+                end
+                else begin
+                    req[i]     = dst[8*(5-i) +: 8];
+                    req[6 + i] = src[8*(5-i) +: 8];
+                end
+            end
+            if (is_reply) begin
+                rpl[12] = etype[15:8];
+                rpl[13] = etype[7:0];
+            end
+            else begin
+                req[12] = etype[15:8];
+                req[13] = etype[7:0];
+            end
+        end
+    endtask
+
+    localparam logic [47:0] PEER_MAC = 48'h02_AA_BB_CC_DD_EE;
+    localparam logic [31:0] PEER_IP  = {8'd192, 8'd168, 8'd90, 8'd1};
+
+    // An ARP request for target_ip, answered when it is the local one
+    task automatic send_arp(input logic [31:0] target_ip);
+        begin
+            eth_header(1'b0, 48'hFFFF_FFFF_FFFF, PEER_MAC, 16'h0806);
+            req[14] = 8'h00; req[15] = 8'h01; req[16] = 8'h08; req[17] = 8'h00;
+            req[18] = 8'h06; req[19] = 8'h04; req[20] = 8'h00; req[21] = 8'h01;
+            for (int i = 0; i < 6; i++) req[22 + i] = PEER_MAC[8*(5-i) +: 8];
+            for (int i = 0; i < 4; i++) req[28 + i] = PEER_IP[8*(3-i) +: 8];
+            for (int i = 0; i < 6; i++) req[32 + i] = 8'h00;
+            for (int i = 0; i < 4; i++) req[38 + i] = target_ip[8*(3-i) +: 8];
+
+            if (target_ip == LOCAL_IP) begin
+                eth_header(1'b1, PEER_MAC, LOCAL_MAC, 16'h0806);
+                rpl[14] = 8'h00; rpl[15] = 8'h01; rpl[16] = 8'h08; rpl[17] = 8'h00;
+                rpl[18] = 8'h06; rpl[19] = 8'h04; rpl[20] = 8'h00; rpl[21] = 8'h02;
+                for (int i = 0; i < 6; i++) rpl[22 + i] = LOCAL_MAC[8*(5-i) +: 8];
+                for (int i = 0; i < 4; i++) rpl[28 + i] = LOCAL_IP[8*(3-i) +: 8];
+                for (int i = 0; i < 6; i++) rpl[32 + i] = PEER_MAC[8*(5-i) +: 8];
+                for (int i = 0; i < 4; i++) rpl[38 + i] = PEER_IP[8*(3-i) +: 8];
+                expect_reply(42);
+            end
+            phy_send(42, 1'b0, -1);
+        end
+    endtask
+
+    // An ICMP echo request of len message bytes to dst_ip. expected
+    // says whether a reply is owed: not for another IP, a wrong FCS or
+    // RX_ER on a byte.
+    task automatic send_ping(input integer len, input logic [31:0] dst_ip,
+                             input logic bad_fcs, input integer er_at);
+        logic [15:0] cs;
+        begin
+            eth_header(1'b0, LOCAL_MAC, PEER_MAC, 16'h0800);
+            for (int i = 14; i < 34 + len; i++) req[i] = 8'h00;
+            req[14] = 8'h45;
+            req[16] = 8'((20 + len) >> 8);
+            req[17] = 8'(20 + len);
+            req[18] = 8'($urandom);
+            req[19] = 8'($urandom);
+            req[22] = 8'd57;
+            req[23] = 8'h01;
+            for (int i = 0; i < 4; i++) begin
+                req[26 + i] = PEER_IP[8*(3-i) +: 8];
+                req[30 + i] = dst_ip[8*(3-i) +: 8];
+            end
+            cs = inet_csum(1'b0, 14, 20);
+            req[24] = cs[15:8];
+            req[25] = cs[7:0];
+            for (int i = 4; i < len; i++) req[34 + i] = 8'($urandom);
+            req[34] = 8'h08;
+            cs = inet_csum(1'b0, 34, len);
+            req[36] = cs[15:8];
+            req[37] = cs[7:0];
+
+            if (dst_ip == LOCAL_IP && !bad_fcs && er_at < 0) begin
+                eth_header(1'b1, PEER_MAC, LOCAL_MAC, 16'h0800);
+                for (int i = 14; i < 34 + len; i++) rpl[i] = 8'h00;
+                rpl[14] = 8'h45;
+                rpl[16] = 8'((20 + len) >> 8);
+                rpl[17] = 8'(20 + len);
+                rpl[20] = 8'h40;
+                rpl[22] = 8'd64;
+                rpl[23] = 8'h01;
+                for (int i = 0; i < 4; i++) begin
+                    rpl[26 + i] = LOCAL_IP[8*(3-i) +: 8];
+                    rpl[30 + i] = PEER_IP[8*(3-i) +: 8];
+                end
+                cs = inet_csum(1'b1, 14, 20);
+                rpl[24] = cs[15:8];
+                rpl[25] = cs[7:0];
+                for (int i = 4; i < len; i++) rpl[34 + i] = req[34 + i];
+                cs = inet_csum(1'b1, 34, len);
+                rpl[36] = cs[15:8];
+                rpl[37] = cs[7:0];
+                expect_reply(34 + len);
+            end
+            phy_send(34 + len, bad_fcs, er_at);
+        end
+    endtask
+
+    // The PHY's transmit side: with its TXC delay on, it samples the
+    // pins 2 ns after each edge of the clock it is given
+    logic [7:0] cap [0:MAX_FRAME+15];  // frame being captured, preamble included
+    integer     cap_n = 0;
+    logic [3:0] tx_low;                // nibble of the rising edge
+    logic       tx_en_m;               // TX_CTL of the rising edge
+    integer     tx_frames = 0;
+
+    task automatic check_reply;
+        integer base;
+        begin
+            tx_frames = tx_frames + 1;
+            if (rep_checked >= rep_expected) begin
+                errors = errors + 1;
+                $error("a frame of %0d bytes was sent and none was owed", cap_n);
+            end
+            else begin
+                base = rep_checked * MAX_FRAME;
+                if (cap_n !== rep_len[rep_checked] + 8) begin
+                    errors = errors + 1;
+                    $error("reply %0d: %0d bytes on the wire, %0d expected",
+                           rep_checked, cap_n, rep_len[rep_checked] + 8);
+                end
+                else begin
+                    for (int i = 0; i < cap_n; i++) begin
+                        if (cap[i] !== (i < 7 ? 8'h55 : i == 7 ? 8'hD5 : rep_data[base + i - 8])) begin
+                            errors = errors + 1;
+                            $error("reply %0d: wire byte %0d is 0x%02x", rep_checked, i, cap[i]);
+                        end
+                    end
+                end
+                rep_checked = rep_checked + 1;
+            end
+        end
+    endtask
+
+    always @(posedge phy_txc) begin
+        #(RXC_NS / 4);
+        tx_low  = phy_txd;
+        tx_en_m = phy_tx_ctl;
+    end
+
+    always @(negedge phy_txc) begin
+        #(RXC_NS / 4);
+        if (tx_en_m === 1'b1) begin
+            if (phy_tx_ctl !== 1'b1) begin
+                errors = errors + 1;
+                $error("TX_ER on wire byte %0d of a frame", cap_n);
+            end
+            if (cap_n < MAX_FRAME + 16) begin
+                cap[cap_n] = {phy_txd, tx_low};
+                cap_n      = cap_n + 1;
+            end
+        end
+        else begin
+            if (tx_en_m === 1'b0 && phy_tx_ctl !== 1'b0) begin
+                errors = errors + 1;
+                $error("TX_ER with no frame on the wire");
+            end
+            if (cap_n > 0) begin
+                check_reply;
+                cap_n = 0;
+            end
+        end
+    end
+
+    // Waits for every reply owed, at most a frame time and a margin
+    task automatic wait_replies(input string what);
+        integer spent;
+        begin
+            spent = 0;
+            while (rep_checked < rep_expected && spent < 6000) begin
+                @(posedge phy_rxc);
+                spent = spent + 1;
+            end
+            if (rep_checked !== rep_expected) begin
+                errors = errors + 1;
+                $error("%s: %0d replies came back, %0d owed", what, rep_checked, rep_expected);
+            end
+        end
+    endtask
+
+    // One exchange alone, and the two activity LEDs around it
+    task automatic ping_alone(input integer len);
+        integer rx_before;
+        integer tx_before;
+        begin
+            rx_before = rx_flashes;
+            tx_before = tx_flashes;
+            // The receive flash is checked once the request is in: the
+            // longest reply outlasts it
+            send_ping(len, LOCAL_IP, 1'b0, -1);
+            expect_led(1, 1'b1, "frame received");
+            wait_replies("echo request");
+            expect_led(2, 1'b1, "frame sent");
+            #(2 * ETH_FLASH_NS);
+            expect_led(1, 1'b0, "frame received flash over");
+            expect_led(2, 1'b0, "frame sent flash over");
+            if (rx_flashes !== rx_before + 1 || tx_flashes !== tx_before + 1) begin
+                errors = errors + 1;
+                $error("echo of %0d bytes: %0d receive and %0d transmit flashes",
+                       len, rx_flashes - rx_before, tx_flashes - tx_before);
+            end
+        end
+    endtask
+
+    integer silent_rx_before;  // receive flashes before an unanswered frame
+
+    // A frame that must stay unanswered: what has to follow is sent
+    // by the caller, this waits long enough for a reply to show
+    task automatic expect_silence(input string what, input logic rx_flash);
+        integer frames_before;
+        begin
+            frames_before = tx_frames;
+            #(2 * ETH_FLASH_NS);
+            if (tx_frames !== frames_before || led[2] !== 1'b0) begin
+                errors = errors + 1;
+                $error("%s: a frame was sent", what);
+            end
+            if (rx_flash !== (rx_flashes != silent_rx_before)) begin
+                errors = errors + 1;
+                $error("%s: receive LED flashed %0d times", what, rx_flashes - silent_rx_before);
+            end
+            silent_rx_before = rx_flashes;
+        end
+    endtask
+
+    realtime eth_beat_time;
+    realtime eth_beat_ns;
+    logic    led3_before;
+
+    task automatic ethernet_tests;
+        begin
+            $display("xcku5p_fmc_bringup_tb: Ethernet");
+            eth_phase  = 1'b1;
+            phy_rxd    = 4'hD;
+            phy_rx_ctl = 1'b0;
+            rxc_run    = 1'b1;
+
+            // LED4 is the Ethernet clock's heartbeat, and a key inverts it
+            @(posedge led[3]);
+            eth_beat_time = $realtime;
+            @(posedge led[3]);
+            eth_beat_ns = $realtime - eth_beat_time;
+            if (eth_beat_ns != ETH_BEAT_NS) begin
+                errors = errors + 1;
+                $error("Ethernet heartbeat period %0.1f ns, %0.1f expected",
+                       eth_beat_ns, ETH_BEAT_NS);
+            end
+            #(10 * CLK_NS);
+            led3_before = led[3];
+            key_n[2]    = 1'b0;
+            #(10 * CLK_NS);
+            expect_led(3, !led3_before, "key held over the Ethernet heartbeat");
+            key_n[2]    = 1'b1;
+            #(10 * CLK_NS);
+            expect_led(3, led3_before, "key released over the Ethernet heartbeat");
+
+            // ARP, then echo requests either side of the minimum frame
+            // (26 message bytes) and of the beat, and the largest
+            send_arp(LOCAL_IP);
+            wait_replies("ARP request");
+            #(2 * ETH_FLASH_NS);
+            ping_alone(8);
+            ping_alone(9);
+            ping_alone(25);
+            ping_alone(26);
+            ping_alone(27);
+            ping_alone(30);
+            ping_alone(31);
+            ping_alone(64);
+            ping_alone(1480);
+
+            // Three requests with the minimum gap: three replies
+            send_ping(64, LOCAL_IP, 1'b0, -1);
+            send_ping(17, LOCAL_IP, 1'b0, -1);
+            send_ping(100, LOCAL_IP, 1'b0, -1);
+            wait_replies("three requests in a row");
+            #(2 * ETH_FLASH_NS);
+
+            // Unanswered. The receive LED is the MAC's: it flashes for
+            // any frame taken without RX_ER, the FCS is checked later
+            silent_rx_before = rx_flashes;
+            send_ping(64, LOCAL_IP, 1'b1, -1);
+            expect_silence("wrong FCS", 1'b1);
+            send_ping(64, LOCAL_IP, 1'b0, 40);
+            expect_silence("RX_ER on a byte", 1'b0);
+            send_ping(64, LOCAL_IP ^ 32'h100, 1'b0, -1);
+            expect_silence("echo request for another IP", 1'b1);
+            send_arp(LOCAL_IP ^ 32'h1);
+            expect_silence("ARP request for another IP", 1'b1);
+
+            // KEY1 silences the endpoint, which comes back after it
+            key_n[0] = 1'b0;
+            #(40 * RXC_NS);
+            send_arp(LOCAL_IP ^ 32'h1);
+            send_ping(64, LOCAL_IP ^ 32'h100, 1'b0, -1);
+            // The same two frames, now for this endpoint, and dropped
+            // from the replies owed since it is held in reset
+            send_arp(LOCAL_IP);
+            send_ping(40, LOCAL_IP, 1'b0, -1);
+            rep_expected = rep_expected - 2;
+            #(2 * ETH_FLASH_NS);
+            if (tx_frames !== rep_checked || rep_checked !== rep_expected) begin
+                errors = errors + 1;
+                $error("a frame was sent during reset");
+            end
+            key_n[0] = 1'b1;
+            #(40 * RXC_NS);
+            send_arp(LOCAL_IP);
+            wait_replies("ARP request after reset");
+            #(2 * ETH_FLASH_NS);
+            ping_alone(56);
+
+            // One ARP reply, nine echoes alone, three in a row, and
+            // the two after the reset
+            if (rep_expected !== 15 || rep_checked !== rep_expected || tx_frames !== rep_expected) begin
+                errors = errors + 1;
+                $error("%0d replies checked, %0d owed, %0d frames sent",
+                       rep_checked, rep_expected, tx_frames);
+            end
+        end
+    endtask
+
     integer k;
 
     initial begin
@@ -366,6 +859,9 @@ module xcku5p_fmc_bringup_tb;
                    rx_flashes, tx_flashes, sent_n);
         end
 
+        // The PHY's receive clock starts here
+        ethernet_tests;
+
         if (errors == 0)
           $display("xcku5p_fmc_bringup_tb: ALL TESTS PASSED");
         else
@@ -373,8 +869,8 @@ module xcku5p_fmc_bringup_tb;
         $finish;
     end
 
-    // Watchdog: the whole sequence is about sixty byte times, well
-    // under ten milliseconds
+    // Watchdog: the whole sequence is about sixty byte times and a
+    // few dozen frames, well under ten milliseconds
     initial begin
         #20000000;
         errors = errors + 1;
