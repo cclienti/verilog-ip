@@ -183,8 +183,10 @@
 #   J1-37  GND       J1-38  GND
 #   J1-39  +3.3V     J1-40  +3.3V
 # Odd pins 3 to 35 carry the _N nets, even pins 4 to 36 the _P nets.
-# Where pin 1 sits on the board is not on the schematic: read the
-# silkscreen before wiring, +5V is the pin beside it.
+# Pin 1 is at the end nearest the power switch and the 12 V jack, in
+# the row on the FPGA side; the even pins are the row on the board-edge
+# side. From the vendor's placement drawing, confirmed against the
+# silkscreen on the back of the board.
 #set_property PACKAGE_PIN D10 [get_ports {IO1_N}]; # J1-3   IO_L8N_HDGC_AD4N_86
 #set_property PACKAGE_PIN D11 [get_ports {IO1_P}]; # J1-4   IO_L8P_HDGC_AD4P_86
 #set_property PACKAGE_PIN E10 [get_ports {IO2_N}]; # J1-5   IO_L7N_HDGC_AD5N_86

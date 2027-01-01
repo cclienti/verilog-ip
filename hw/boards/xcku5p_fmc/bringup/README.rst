@@ -109,9 +109,15 @@ J1 pin Net        FPGA pin J1 pin Net        FPGA pin Bank
 ====== ========== ======== ====== ========== ======== ====
 
 Six pairs land on clock-capable pins (``HDGC``): ``IO1``, ``IO2`` and
-``IO11`` to ``IO14``. The schematic does not show where pin 1 sits on
-the board: read the silkscreen before wiring, since +5V is the pin
-beside it.
+``IO11`` to ``IO14``.
+
+J1 is the shrouded header along the board edge, between the power
+switch and the keys. Pin 1 is at the end nearest the power switch and
+the 12 V jack, in the row on the FPGA side; pin 2, +5V, is beside it
+in the row on the board-edge side, and pins 39 and 40 are at the end
+nearest the keys. Read from the vendor's placement drawing, where the
+silkscreen boxes that corner and the shroud's key faces the FPGA, and
+confirmed against the pin numbers printed on the back of the board.
 
 The two supplies on the header, from the schematic, pages 17 and 20.
 The regulator ratings are the parts' nominal ones, not measurements,
