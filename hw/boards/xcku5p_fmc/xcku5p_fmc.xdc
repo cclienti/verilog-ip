@@ -5,7 +5,8 @@
 #
 # Taken from the vendor's docs/Pinout.md, one line per row, the vendor
 # net name as the port and the package pin function as the trailing
-# comment. Not checked against the schematic.
+# comment. Not checked against the schematic, except the 40-pin
+# header section.
 #
 # I/O standards, from the vendor example constraints -- the banks'
 # VCCO was not measured:
@@ -175,40 +176,49 @@
 # ----------------------------------------------------------------------------
 # 40 PIN - Banks 86, 87
 # ----------------------------------------------------------------------------
-#set_property PACKAGE_PIN D10 [get_ports {IO1_N}];   # IO_L8N_HDGC_AD4N_86
-#set_property PACKAGE_PIN D11 [get_ports {IO1_P}];   # IO_L8P_HDGC_AD4P_86
-#set_property PACKAGE_PIN E10 [get_ports {IO2_N}];   # IO_L7N_HDGC_AD5N_86
-#set_property PACKAGE_PIN E11 [get_ports {IO2_P}];   # IO_L7P_HDGC_AD5P_86
-#set_property PACKAGE_PIN B11 [get_ports {IO3_N}];   # IO_L12N_AD0N_86
-#set_property PACKAGE_PIN C11 [get_ports {IO3_P}];   # IO_L12P_AD0P_86
-#set_property PACKAGE_PIN C9  [get_ports {IO4_N}];   # IO_L9N_AD3N_86
-#set_property PACKAGE_PIN D9  [get_ports {IO4_P}];   # IO_L9P_AD3P_86
-#set_property PACKAGE_PIN A9  [get_ports {IO5_N}];   # IO_L10N_AD2N_86
-#set_property PACKAGE_PIN B9  [get_ports {IO5_P}];   # IO_L10P_AD2P_86
-#set_property PACKAGE_PIN A10 [get_ports {IO6_N}];   # IO_L11N_AD1N_86
-#set_property PACKAGE_PIN B10 [get_ports {IO6_P}];   # IO_L11P_AD1P_86
-#set_property PACKAGE_PIN A12 [get_ports {IO7_N}];   # IO_L11N_AD9N_87
-#set_property PACKAGE_PIN A13 [get_ports {IO7_P}];   # IO_L11P_AD9P_87
-#set_property PACKAGE_PIN A14 [get_ports {IO8_N}];   # IO_L12N_AD8N_87
-#set_property PACKAGE_PIN B14 [get_ports {IO8_P}];   # IO_L12P_AD8P_87
-#set_property PACKAGE_PIN C13 [get_ports {IO9_N}];   # IO_L9N_AD11N_87
-#set_property PACKAGE_PIN C14 [get_ports {IO9_P}];   # IO_L9P_AD11P_87
-#set_property PACKAGE_PIN B12 [get_ports {IO10_N}];  # IO_L10N_AD10N_87
-#set_property PACKAGE_PIN C12 [get_ports {IO10_P}];  # IO_L10P_AD10P_87
-#set_property PACKAGE_PIN D13 [get_ports {IO11_N}];  # IO_L8N_HDGC_87
-#set_property PACKAGE_PIN D14 [get_ports {IO11_P}];  # IO_L8P_HDGC_87
-#set_property PACKAGE_PIN E12 [get_ports {IO12_N}];  # IO_L7N_HDGC_87
-#set_property PACKAGE_PIN E13 [get_ports {IO12_P}];  # IO_L7P_HDGC_87
-#set_property PACKAGE_PIN F13 [get_ports {IO13_N}];  # IO_L6N_HDGC_87
-#set_property PACKAGE_PIN F14 [get_ports {IO13_P}];  # IO_L6P_HDGC_87
-#set_property PACKAGE_PIN F12 [get_ports {IO14_N}];  # IO_L5N_HDGC_87
-#set_property PACKAGE_PIN G12 [get_ports {IO14_P}];  # IO_L5P_HDGC_87
-#set_property PACKAGE_PIN G14 [get_ports {IO15_N}];  # IO_L3N_AD13N_87
-#set_property PACKAGE_PIN H14 [get_ports {IO15_P}];  # IO_L3P_AD13P_87
-#set_property PACKAGE_PIN J14 [get_ports {IO16_N}];  # IO_L4N_AD12N_87
-#set_property PACKAGE_PIN J15 [get_ports {IO16_P}];  # IO_L4P_AD12P_87
-#set_property PACKAGE_PIN H13 [get_ports {IO17_N}];  # IO_L2N_AD14N_87
-#set_property PACKAGE_PIN J13 [get_ports {IO17_P}];  # IO_L2P_AD14P_87
+# J1, the 2x20 header at 2.54 mm pitch: 17 pairs, LVCMOS33 only. The
+# header pin of each net is read from the schematic (page 17), as are
+# the supply pins:
+#   J1-1   GND       J1-2   +5V
+#   J1-37  GND       J1-38  GND
+#   J1-39  +3.3V     J1-40  +3.3V
+# Odd pins 3 to 35 carry the _N nets, even pins 4 to 36 the _P nets.
+# Where pin 1 sits on the board is not on the schematic: read the
+# silkscreen before wiring, +5V is the pin beside it.
+#set_property PACKAGE_PIN D10 [get_ports {IO1_N}]; # J1-3   IO_L8N_HDGC_AD4N_86
+#set_property PACKAGE_PIN D11 [get_ports {IO1_P}]; # J1-4   IO_L8P_HDGC_AD4P_86
+#set_property PACKAGE_PIN E10 [get_ports {IO2_N}]; # J1-5   IO_L7N_HDGC_AD5N_86
+#set_property PACKAGE_PIN E11 [get_ports {IO2_P}]; # J1-6   IO_L7P_HDGC_AD5P_86
+#set_property PACKAGE_PIN B11 [get_ports {IO3_N}]; # J1-7   IO_L12N_AD0N_86
+#set_property PACKAGE_PIN C11 [get_ports {IO3_P}]; # J1-8   IO_L12P_AD0P_86
+#set_property PACKAGE_PIN C9  [get_ports {IO4_N}]; # J1-9   IO_L9N_AD3N_86
+#set_property PACKAGE_PIN D9  [get_ports {IO4_P}]; # J1-10  IO_L9P_AD3P_86
+#set_property PACKAGE_PIN A9  [get_ports {IO5_N}]; # J1-11  IO_L10N_AD2N_86
+#set_property PACKAGE_PIN B9  [get_ports {IO5_P}]; # J1-12  IO_L10P_AD2P_86
+#set_property PACKAGE_PIN A10 [get_ports {IO6_N}]; # J1-13  IO_L11N_AD1N_86
+#set_property PACKAGE_PIN B10 [get_ports {IO6_P}]; # J1-14  IO_L11P_AD1P_86
+#set_property PACKAGE_PIN A12 [get_ports {IO7_N}]; # J1-15  IO_L11N_AD9N_87
+#set_property PACKAGE_PIN A13 [get_ports {IO7_P}]; # J1-16  IO_L11P_AD9P_87
+#set_property PACKAGE_PIN A14 [get_ports {IO8_N}]; # J1-17  IO_L12N_AD8N_87
+#set_property PACKAGE_PIN B14 [get_ports {IO8_P}]; # J1-18  IO_L12P_AD8P_87
+#set_property PACKAGE_PIN C13 [get_ports {IO9_N}]; # J1-19  IO_L9N_AD11N_87
+#set_property PACKAGE_PIN C14 [get_ports {IO9_P}]; # J1-20  IO_L9P_AD11P_87
+#set_property PACKAGE_PIN B12 [get_ports {IO10_N}]; # J1-21  IO_L10N_AD10N_87
+#set_property PACKAGE_PIN C12 [get_ports {IO10_P}]; # J1-22  IO_L10P_AD10P_87
+#set_property PACKAGE_PIN D13 [get_ports {IO11_N}]; # J1-23  IO_L8N_HDGC_87
+#set_property PACKAGE_PIN D14 [get_ports {IO11_P}]; # J1-24  IO_L8P_HDGC_87
+#set_property PACKAGE_PIN E12 [get_ports {IO12_N}]; # J1-25  IO_L7N_HDGC_87
+#set_property PACKAGE_PIN E13 [get_ports {IO12_P}]; # J1-26  IO_L7P_HDGC_87
+#set_property PACKAGE_PIN F13 [get_ports {IO13_N}]; # J1-27  IO_L6N_HDGC_87
+#set_property PACKAGE_PIN F14 [get_ports {IO13_P}]; # J1-28  IO_L6P_HDGC_87
+#set_property PACKAGE_PIN F12 [get_ports {IO14_N}]; # J1-29  IO_L5N_HDGC_87
+#set_property PACKAGE_PIN G12 [get_ports {IO14_P}]; # J1-30  IO_L5P_HDGC_87
+#set_property PACKAGE_PIN G14 [get_ports {IO15_N}]; # J1-31  IO_L3N_AD13N_87
+#set_property PACKAGE_PIN H14 [get_ports {IO15_P}]; # J1-32  IO_L3P_AD13P_87
+#set_property PACKAGE_PIN J14 [get_ports {IO16_N}]; # J1-33  IO_L4N_AD12N_87
+#set_property PACKAGE_PIN J15 [get_ports {IO16_P}]; # J1-34  IO_L4P_AD12P_87
+#set_property PACKAGE_PIN H13 [get_ports {IO17_N}]; # J1-35  IO_L2N_AD14N_87
+#set_property PACKAGE_PIN J13 [get_ports {IO17_P}]; # J1-36  IO_L2P_AD14P_87
 
 # ----------------------------------------------------------------------------
 # FMC LA - Banks 66, 67

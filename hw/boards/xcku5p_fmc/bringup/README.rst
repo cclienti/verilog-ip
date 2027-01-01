@@ -74,6 +74,45 @@ incorrectly and can leave it write-protected. ``program.vivado`` loads
 the FPGA over JTAG and does not touch the flash, so the design is gone
 at the next power cycle, which is what a bring-up wants.
 
+The 40-pin header
+-----------------
+
+J1 is a 2x20 header at 2.54 mm pitch with 34 FPGA pins, routed as 17
+pairs, in banks 86 and 87: 3.3 V only. This design does not use it.
+The FPGA pins are from the vendor's ``docs/Pinout.md``; the header pin
+numbers and the supply pins were read from the schematic, page 17.
+Nothing here was measured on the board.
+
+====== ========== ======== ====== ========== ======== ====
+J1 pin Net        FPGA pin J1 pin Net        FPGA pin Bank
+====== ========== ======== ====== ========== ======== ====
+1      GND                 2      +5V
+3      ``IO1_N``  D10      4      ``IO1_P``  D11      86
+5      ``IO2_N``  E10      6      ``IO2_P``  E11      86
+7      ``IO3_N``  B11      8      ``IO3_P``  C11      86
+9      ``IO4_N``  C9       10     ``IO4_P``  D9       86
+11     ``IO5_N``  A9       12     ``IO5_P``  B9       86
+13     ``IO6_N``  A10      14     ``IO6_P``  B10      86
+15     ``IO7_N``  A12      16     ``IO7_P``  A13      87
+17     ``IO8_N``  A14      18     ``IO8_P``  B14      87
+19     ``IO9_N``  C13      20     ``IO9_P``  C14      87
+21     ``IO10_N`` B12      22     ``IO10_P`` C12      87
+23     ``IO11_N`` D13      24     ``IO11_P`` D14      87
+25     ``IO12_N`` E12      26     ``IO12_P`` E13      87
+27     ``IO13_N`` F13      28     ``IO13_P`` F14      87
+29     ``IO14_N`` F12      30     ``IO14_P`` G12      87
+31     ``IO15_N`` G14      32     ``IO15_P`` H14      87
+33     ``IO16_N`` J14      34     ``IO16_P`` J15      87
+35     ``IO17_N`` H13      36     ``IO17_P`` J13      87
+37     GND                 38     GND
+39     +3.3V               40     +3.3V
+====== ========== ======== ====== ========== ======== ====
+
+Six pairs land on clock-capable pins (``HDGC``): ``IO1``, ``IO2`` and
+``IO11`` to ``IO14``. The schematic does not show where pin 1 sits on
+the board: read the silkscreen before wiring, since +5V is the pin
+beside it.
+
 The UART echo and its limit
 ---------------------------
 
