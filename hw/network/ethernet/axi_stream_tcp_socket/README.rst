@@ -568,3 +568,113 @@ Signals
 - ``connected``: a connection is up, ``ESTABLISHED`` to ``LAST_ACK``.
 - ``peer_ip`` (32 bits), ``peer_port`` (16 bits): the connected peer,
   valid while ``connected`` is high.
+
+64-bit streams
+--------------
+
+``axi_stream_tcp_socket_64b`` is the socket on 64-bit streams, for 10G
+Ethernet, with an 8-bit ``tkeep`` on each: byte ``n`` of a frame in
+beat ``n / 8``, lane ``n % 8``, lane 0 in the low bits, ``tkeep``
+read on the last beat only. The connection machine is the same
+`tcp_connection_fsm <../tcp_connection_fsm/README.rst>`_, and so are
+the record, the scheduler and the timers; the datapath around them is
+eight bytes wide and written for a clock of 156.25 MHz:
+
+::
+
+    s_axi --> tcp_rx_parser_64b --> receive FIFO, a frame --> m_app
+                                    a segment
+    s_app --> tcp_tx_ring_64b --> tcp_tx_frame_64b --> m_axi
+
+A sequence number counts bytes, so nothing here may assume a beat: a
+push of any length lands on any lane of the `ring
+<../tcp_tx_ring_64b/README.rst>`_, and a segment is cut from any lane
+of it — at the peer's MSS, at its window, at a push, and again from
+the first byte not acknowledged.
+
+What differs from the byte-wide socket:
+
+- **The receive side never stalls.** ``s_axi_tready`` is constant one:
+  the `parser <../tcp_rx_parser/README.rst>`_ takes a segment at the
+  rate of the line and delays everything by four cycles, side-bands
+  included. Room is judged once, as the header ends: a segment with
+  data is stored if the receive FIFO has the beats and a frame slot
+  for it, and is otherwise left unacknowledged for the peer to send
+  again. The sequence number expected moves on that same answer, not
+  on a FIFO the application may have drained since.
+- **The receive FIFO counts beats.** ``LOG2_RX_DEPTH`` is in beats
+  (default 8, 2048 bytes) and a segment takes whole beats: one byte
+  costs eight. The window advertised is the free beats, in bytes.
+- **A segment counts as sent once staged.** The `frame builder
+  <../tcp_tx_frame/README.rst>`_ reads the ring once, into a staging
+  buffer of one MSS, and stages the next segment while one leaves.
+  The sequence number advances and the retransmission timer starts
+  when a segment is staged, a few cycles before it is on the wire. A
+  segment costs its beats and about ten cycles.
+- **A segment staged as the connection ends still leaves**: the
+  builder is not cleared with the record, so that the reset of a
+  give-up goes out. A data segment caught there goes out too, to a
+  peer that has reset.
+- **Pushes in flight are bounded**: ``s_app_tready`` also waits for
+  room in the push FIFO, ``2**LOG2_TX_PUSHES`` pushes not yet sent
+  (default 64), and for a whole beat of room in the ring.
+- **The close token keeps its place.** The peer's FIN becomes a frame
+  of one beat with ``m_app_tuser`` set, whose data means nothing,
+  written behind the data its segment carried.
+- **Only an MSS option that comes first in the SYN is read**;
+  otherwise the 536-byte default applies.
+- **The timers count clocks of 156.25 MHz** by default:
+  ``RTO_CLOCKS`` 31 250 000 (200 ms), ``IDLE_CLOCKS`` 93 750 000 000
+  (600 s), ``ACK_DELAY_CLOCKS`` 12 800 (82 µs).
+
+A last beat on ``s_app`` that marks no lane is taken as one byte.
+
+``axi_stream_tcp_socket_64b_tb`` wires ``m_app`` back to ``s_app`` and
+plays the peer with ``tcp_model_pkg``. Every frame is parsed by the
+model, checksums included, and its payload compared with the bytes
+owed at its sequence number, retransmissions included; what ``m_app``
+delivers is compared with what the client had accepted. It walks what
+the byte-wide bench walks, then:
+
+- 260 segments of 1 to 300 bytes with gaps, the output and the echo
+  loop stalled at random, the client's sequence number wrapping;
+- a peer MSS of 101 with acknowledgements held back, until the ring
+  then the receive FIFO fill and segments are refused, then taken;
+- a corrupt segment, one ahead of the sequence, a foreign SYN, the
+  give-up after ``MAX_RETRIES``;
+- pushes driven straight into ``s_app``: 700 bytes with no MSS option
+  (536 then the rest), 900 with a peer MSS above ours, every length
+  from 1 to 24, a last beat without a lane;
+- the limits met to the unit, with the application held: the receive
+  FIFO filled to its last beat and to its last frame slot, the window
+  at each step, a segment one beat too long and a FIN whose data has
+  no room refused, a FIN whose token has none kept until there is;
+  the ring filled to its last whole beat, the push FIFO to its last
+  push;
+- the retransmission timer restarted by an acknowledgement, the retry
+  count cleared by one;
+- a FIN behind 1 to 24 bytes of data, with a header of 20 and of 24
+  bytes;
+- a reset at seventeen points of the staging of a segment, and one
+  while a request waits on a builder that is full, each with a
+  connection right behind it.
+
+That last but one case found a fault the others had not: when the
+data of a FIN segment fits one beat, that beat can leave the parser a
+cycle after the segment ends, and the close token was written ahead
+of it.
+
+Of 53 faults planted in a copy of the socket, the bench reports 49.
+The four it does not: ``tx_start`` cleared on the builder's ``ready``
+instead of on the request being taken, and the ring written with all
+eight lanes on a last beat — both without effect, a request is only
+up while the builder can take it, and the ring always has a whole
+beat of room; ``accept_data_q`` and ``kind_q`` left as they are when
+the connection is cleared — the first is rewritten by the next
+header, the second has shown no effect in a reset placed at
+seventeen points of a segment's staging, which does not prove it has
+none.
+
+``make check.iverilog`` runs both benches; ``SIBLING=64b`` points every
+other target at the 64-bit module.
+

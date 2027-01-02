@@ -112,3 +112,52 @@ removed, the MSS high byte zeroed, the payload doom held low, the
 carry-back dropped from a byte's fold, a byte placed in the wrong
 halfword, and the carry-back dropped from the first byte's fold each
 fail the bench, by 1 to 369 checks.
+
+64-bit stream
+-------------
+
+``tcp_rx_parser_64b`` is the same walker on a 64-bit stream, for 10G
+Ethernet: byte ``n`` of a segment in beat ``n / 8``, lane ``n % 8``,
+lane 0 in the low bits. ``tkeep`` is read on the last beat only, where
+the lanes held start from lane 0; every other beat is full. It is
+written for a clock of 156.25 MHz and is not a drop-in replacement:
+
+- **Nothing stalls.** ``s_axi_tready`` is constant one and the payload
+  output has no ``tready``: the consumer takes every beat, and dooms
+  what it does not want.
+- **Everything leaves four cycles late.** The checksum runs through a
+  register per adder, so its verdict follows the last beat by four
+  cycles. The header fields, ``hdr_valid``, ``seg_done`` and the
+  payload are all delayed to meet it and keep, among themselves, the
+  order they have on the input: fields stable from ``hdr_valid`` to
+  ``seg_done``, ``hdr_valid`` no later than the first payload beat.
+  The last payload beat comes with ``seg_done`` or in the cycle after.
+- **The side-bands come out too**, ``m_src_ip``, ``m_dst_ip`` and
+  ``m_src_mac``, delayed like the fields: the live ones on the input
+  already belong to a later segment.
+- **The payload is realigned.** It starts on lane 0 or lane 4 of a
+  beat, after a header of 20 to 60 bytes; an `axi_stream_head_trim
+  <../../../lib/axi_stream_head_trim/README.rst>`_ brings it down to
+  lane 0, ``tkeep`` on its last beat.
+- **A segment must end on the byte** ``s_length`` **gives**, to the
+  lane, and one under 20 bytes is never valid, whatever it sums to.
+- **Only an MSS option that comes first is read.** Walking a list of
+  options eight bytes a cycle is deep logic for a value used once per
+  connection. Every common stack puts the MSS first in its SYN; when
+  it is not, ``mss`` reads zero and the socket falls back on the
+  536-byte default, which is slower and never wrong. The byte-wide
+  parser walks the whole list.
+
+``tcp_rx_parser_64b_tb`` keeps a scoreboard of what each segment must
+produce and sends them with and without gaps, and with and without a
+cycle between two. It covers every header length from 20 to 60 bytes
+against every payload length from 0 to 20, a damaged byte at every
+position, ``tuser`` on each beat, a stream a byte or a beat off
+``s_length`` whose checksum still verifies, segments under 20 bytes
+with a checksum that verifies, and 1200 random segments. That last
+directed case found a fault the random ones had not: a one-beat
+segment right behind a valid one replaced the verdict before the
+valid payload's last beat had left.
+``make check.iverilog`` runs every bench; ``SIBLING=64b`` points every
+other target at the 64-bit module.
+
