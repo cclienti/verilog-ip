@@ -35,6 +35,8 @@ def generator(internals=False):
         eth.add(Disp(["rx_ctl_rise", "rx_ctl_fall", "rxd_rise", "rxd_fall"]))
         eth.add(Disp(["mrx_tvalid", "mrx_tlast", "mrx_tdata", "mrx_tuser"]))
         eth.add(Disp(["ups_tvalid", "ups_tlast", "ups_tdata", "ups_tkeep", "ups_tuser"]))
+        eth.add(Disp(["app_tvalid", "app_tlast", "app_tdata", "app_tkeep", "app_tready"]))
+        eth.add(Disp(["app_peer_mac", "app_peer_ip", "app_peer_port"]))
         eth.add(Disp(["ep_tvalid", "ep_tlast", "ep_tdata", "ep_tkeep", "ep_tuser", "ep_tready"]))
         eth.add(Disp(["mtx_tvalid", "mtx_tlast", "mtx_tdata", "mtx_tuser", "mtx_tready"]))
         eth.add(Disp(["gmii_tx_en", "gmii_tx_er", "gmii_txd"]))

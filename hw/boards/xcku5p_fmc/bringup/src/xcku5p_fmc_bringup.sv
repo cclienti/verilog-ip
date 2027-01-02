@@ -33,7 +33,9 @@
 //   - LED4 is lit while KEY2, KEY3 or KEY4 is held.
 //   - KEY1 is the reset: held, the heartbeat stops and nothing is
 //     echoed.
-//   - On a gigabit link the board answers ARP and ping at LOCAL_IP.
+//   - On a gigabit link the board answers ARP and ping at LOCAL_IP,
+//     and sends back to its sender every UDP datagram received on
+//     UDP_PORT.
 //     LED4 blinks at about 1.9 Hz while the PHY's receive clock runs
 //     and the MMCM behind it is locked, a key then inverting it; LED2
 //     also flashes on every frame the MAC receives without error, and
@@ -58,8 +60,11 @@
 // PHY repeats each nibble on both edges and no frame is recognized.
 //
 // The datapath is the 64-bit one: the receive MAC gives bytes, an
-// upsizer packs them eight to a beat for axi_stream_eth_endpoint_64b,
-// and a downsizer unpacks its replies for the transmit MAC. The
+// upsizer packs them eight to a beat for
+// axi_stream_eth_udp_endpoint_64b, and a downsizer unpacks its frames
+// for the transmit MAC. The endpoint's datagram output is wired back
+// to its datagram input, the peer it names becoming the destination:
+// that wire is the whole UDP echo server. The
 // endpoint hands over one beat every eight clocks, which is the rate
 // of the wire: the transmit MAC never waits for a byte. MDIO is not
 // driven: the PHY runs on its straps and on auto-negotiation.
@@ -86,6 +91,7 @@ module xcku5p_fmc_bringup
 
     parameter logic [47:0] LOCAL_MAC = 48'h02_12_34_56_78_9B,       // locally administered
     parameter logic [31:0] LOCAL_IP  = {8'd192, 8'd168, 8'd90, 8'd43},
+    parameter logic [15:0] UDP_PORT  = 16'd7,                       // echo, RFC 862
     parameter int ETH_BEAT_W    = 26,         // Ethernet clock heartbeat, ~1.9 Hz blink
     parameter int ETH_STRETCH_W = 23,         // frame activity stretch, ~67 ms
     parameter int ETH_RELOCK_W  = 18          // MMCM retry period without lock, ~1.3 ms
@@ -547,44 +553,54 @@ module xcku5p_fmc_bringup
     logic [47:0] learn_mac;     // learned MAC, unused here
     logic [31:0] learn_ip;      // learned IP, unused here
 
-    axi_stream_eth_endpoint_64b axi_stream_eth_endpoint_64b_inst
+    // The UDP echo: a datagram leaves as it came, to where it came from
+    logic [63:0] app_tdata;      // datagram payload, eight bytes a beat
+    logic [7:0]  app_tkeep;      // lanes held by the last beat
+    logic        app_tvalid;     // beat valid
+    logic        app_tlast;      // last beat of the datagram
+    logic        app_tready;     // the transmit buffer takes the beat
+    logic [47:0] app_peer_mac;   // sender of the datagram
+    logic [31:0] app_peer_ip;
+    logic [15:0] app_peer_port;
+
+    axi_stream_eth_udp_endpoint_64b axi_stream_eth_udp_endpoint_64b_inst
     (
-        .clock        (eth_clock),
-        .sreset       (eth_sreset),
-        .local_mac    (LOCAL_MAC),
-        .local_ip     (LOCAL_IP),
-        .s_axi_tdata  (ups_tdata),
-        .s_axi_tkeep  (ups_tkeep),
-        .s_axi_tuser  (|ups_tuser),
-        .s_axi_tvalid (ups_tvalid),
-        .s_axi_tlast  (ups_tlast),
-        .s_axi_tready (ups_tready),
-        .m_axi_tdata  (ep_tdata),
-        .m_axi_tkeep  (ep_tkeep),
-        .m_axi_tuser  (ep_tuser),
-        .m_axi_tvalid (ep_tvalid),
-        .m_axi_tlast  (ep_tlast),
-        .m_axi_tready (ep_tready),
-        // No transport: the layer-4 ports are not in use
-        .m_l4_tdata   (),
-        .m_l4_tkeep   (),
-        .m_l4_tuser   (),
-        .m_l4_tvalid  (),
-        .m_l4_tlast   (),
-        .m_l4_tready  (1'b1),
-        .m_l4_src_ip  (),
-        .m_l4_dst_ip  (),
-        .m_l4_length  (),
-        .m_l4_src_mac (),
-        .s_l4_tdata   (64'h0),
-        .s_l4_tkeep   (8'h00),
-        .s_l4_tuser   (1'b0),
-        .s_l4_tvalid  (1'b0),
-        .s_l4_tlast   (1'b0),
-        .s_l4_tready  (),
-        .learn_valid  (learn_valid),
-        .learn_mac    (learn_mac),
-        .learn_ip     (learn_ip)
+        .clock           (eth_clock),
+        .sreset          (eth_sreset),
+        .local_mac       (LOCAL_MAC),
+        .local_ip        (LOCAL_IP),
+        .listen_port     (UDP_PORT),
+        .s_axi_tdata     (ups_tdata),
+        .s_axi_tkeep     (ups_tkeep),
+        .s_axi_tuser     (|ups_tuser),
+        .s_axi_tvalid    (ups_tvalid),
+        .s_axi_tlast     (ups_tlast),
+        .s_axi_tready    (ups_tready),
+        .m_axi_tdata     (ep_tdata),
+        .m_axi_tkeep     (ep_tkeep),
+        .m_axi_tuser     (ep_tuser),
+        .m_axi_tvalid    (ep_tvalid),
+        .m_axi_tlast     (ep_tlast),
+        .m_axi_tready    (ep_tready),
+        .m_app_tdata     (app_tdata),
+        .m_app_tkeep     (app_tkeep),
+        .m_app_tvalid    (app_tvalid),
+        .m_app_tlast     (app_tlast),
+        .m_app_tready    (app_tready),
+        .m_app_peer_mac  (app_peer_mac),
+        .m_app_peer_ip   (app_peer_ip),
+        .m_app_peer_port (app_peer_port),
+        .s_app_tdata     (app_tdata),
+        .s_app_tkeep     (app_tkeep),
+        .s_app_tvalid    (app_tvalid),
+        .s_app_tlast     (app_tlast),
+        .s_app_tready    (app_tready),
+        .s_app_dst_mac   (app_peer_mac),
+        .s_app_dst_ip    (app_peer_ip),
+        .s_app_dst_port  (app_peer_port),
+        .learn_valid     (learn_valid),
+        .learn_mac       (learn_mac),
+        .learn_ip        (learn_ip)
     );
 
     //-------------------------------------------

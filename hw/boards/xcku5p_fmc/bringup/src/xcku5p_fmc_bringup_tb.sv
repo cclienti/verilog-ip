@@ -64,7 +64,12 @@
 // destination IP and an ARP request for another IP get none; the
 // receive LED flashes for every frame taken without error and the
 // transmit LED only for a reply; KEY1 silences the endpoint, which
-// answers again once it is released.
+// answers again once it is released. UDP datagrams to the echo port
+// come back to the port they left from, for payloads either side of
+// the minimum frame and of the beat, the largest unfragmented one, one
+// without a checksum, and between a ping and another datagram with
+// the minimum gap; another port, a wrong checksum, another IP and an
+// empty datagram get nothing.
 
 `timescale 1 ns / 100 ps
 
@@ -89,6 +94,7 @@ module xcku5p_fmc_bringup_tb;
     // instead of the parameters would answer for the wrong one
     localparam logic [47:0] LOCAL_MAC = 48'h02_12_34_56_78_C4;
     localparam logic [31:0] LOCAL_IP  = {8'd192, 8'd168, 8'd90, 8'd77};
+    localparam logic [15:0] UDP_PORT  = 16'd4660;
 
     localparam int      ETH_BEAT_W    = 10;  // Ethernet heartbeat, 1024 cycles
     localparam int      ETH_STRETCH_W = 9;   // frame flash, 511 cycles
@@ -137,6 +143,7 @@ module xcku5p_fmc_bringup_tb;
         .STRETCH_W     (STRETCH_W),
         .LOCAL_MAC     (LOCAL_MAC),
         .LOCAL_IP      (LOCAL_IP),
+        .UDP_PORT      (UDP_PORT),
         .ETH_BEAT_W    (ETH_BEAT_W),
         .ETH_STRETCH_W (ETH_STRETCH_W),
         .ETH_RELOCK_W  (ETH_RELOCK_W)
@@ -562,6 +569,96 @@ module xcku5p_fmc_bringup_tb;
         end
     endtask
 
+    localparam logic [15:0] PEER_PORT = 16'd51234;
+
+    // UDP checksum field of the datagram of len payload bytes in the
+    // request or reply buffer, the field itself read as zero: pseudo
+    // header, UDP header and payload. RFC 768: zero is sent as ones.
+    function automatic logic [15:0] udp_csum(input logic is_reply, input integer len);
+        logic [31:0] sum;
+        logic [7:0]  b;
+        sum = 32'd17 + 32'(8 + len);
+        for (int i = 26; i < 42 + len; i++) begin
+            b = is_reply ? rpl[i] : req[i];
+            if (i == 40 || i == 41) b = 8'h00;
+            // Addresses start at an even offset of the frame, as does
+            // the UDP header: byte i is a high one when i is even
+            sum = sum + (i % 2 == 0 ? {16'h0, b, 8'h00} : {24'h0, b});
+        end
+        sum = (sum & 32'hFFFF) + (sum >> 16);
+        sum = (sum & 32'hFFFF) + (sum >> 16);
+        return sum[15:0] == 16'hFFFF ? 16'hFFFF : ~sum[15:0];
+    endfunction
+
+    // A UDP datagram of len payload bytes to dst_ip and dst_port.
+    // csum_mode: 0 a right checksum, 1 none (field zero), 2 a wrong
+    // one. It is echoed when it is for the local IP and the echo
+    // port, holds a payload, and its checksum is right or absent.
+    task automatic send_udp(input integer len, input logic [31:0] dst_ip,
+                            input logic [15:0] dst_port, input integer csum_mode);
+        logic [15:0] cs;
+        begin
+            eth_header(1'b0, LOCAL_MAC, PEER_MAC, 16'h0800);
+            for (int i = 14; i < 42 + len; i++) req[i] = 8'h00;
+            req[14] = 8'h45;
+            req[16] = 8'((28 + len) >> 8);
+            req[17] = 8'(28 + len);
+            req[18] = 8'($urandom);
+            req[19] = 8'($urandom);
+            req[22] = 8'd57;
+            req[23] = 8'd17;
+            for (int i = 0; i < 4; i++) begin
+                req[26 + i] = PEER_IP[8*(3-i) +: 8];
+                req[30 + i] = dst_ip[8*(3-i) +: 8];
+            end
+            cs = inet_csum(1'b0, 14, 20);
+            req[24] = cs[15:8];
+            req[25] = cs[7:0];
+            req[34] = PEER_PORT[15:8];
+            req[35] = PEER_PORT[7:0];
+            req[36] = dst_port[15:8];
+            req[37] = dst_port[7:0];
+            req[38] = 8'((8 + len) >> 8);
+            req[39] = 8'(8 + len);
+            for (int i = 0; i < len; i++) req[42 + i] = 8'($urandom);
+            cs = udp_csum(1'b0, len);
+            if (csum_mode == 1) cs = 16'h0000;
+            if (csum_mode == 2) cs = cs ^ 16'h0100;
+            req[40] = cs[15:8];
+            req[41] = cs[7:0];
+
+            if (dst_ip == LOCAL_IP && dst_port == UDP_PORT && len > 0 && csum_mode != 2) begin
+                eth_header(1'b1, PEER_MAC, LOCAL_MAC, 16'h0800);
+                for (int i = 14; i < 42 + len; i++) rpl[i] = 8'h00;
+                rpl[14] = 8'h45;
+                rpl[16] = 8'((28 + len) >> 8);
+                rpl[17] = 8'(28 + len);
+                rpl[20] = 8'h40;
+                rpl[22] = 8'd64;
+                rpl[23] = 8'd17;
+                for (int i = 0; i < 4; i++) begin
+                    rpl[26 + i] = LOCAL_IP[8*(3-i) +: 8];
+                    rpl[30 + i] = PEER_IP[8*(3-i) +: 8];
+                end
+                cs = inet_csum(1'b1, 14, 20);
+                rpl[24] = cs[15:8];
+                rpl[25] = cs[7:0];
+                rpl[34] = UDP_PORT[15:8];
+                rpl[35] = UDP_PORT[7:0];
+                rpl[36] = PEER_PORT[15:8];
+                rpl[37] = PEER_PORT[7:0];
+                rpl[38] = 8'((8 + len) >> 8);
+                rpl[39] = 8'(8 + len);
+                for (int i = 0; i < len; i++) rpl[42 + i] = req[42 + i];
+                cs = udp_csum(1'b1, len);
+                rpl[40] = cs[15:8];
+                rpl[41] = cs[7:0];
+                expect_reply(42 + len);
+            end
+            phy_send(42 + len, 1'b0, -1);
+        end
+    endtask
+
     // The PHY's transmit side: with its TXC delay on, it samples the
     // pins 2 ns after each edge of the clock it is given
     logic [7:0] cap [0:MAX_FRAME+15];  // frame being captured, preamble included
@@ -663,6 +760,24 @@ module xcku5p_fmc_bringup_tb;
             if (rx_flashes !== rx_before + 1 || tx_flashes !== tx_before + 1) begin
                 errors = errors + 1;
                 $error("echo of %0d bytes: %0d receive and %0d transmit flashes",
+                       len, rx_flashes - rx_before, tx_flashes - tx_before);
+            end
+        end
+    endtask
+
+    // One datagram alone, echoed, with one flash of each LED
+    task automatic udp_alone(input integer len, input integer csum_mode);
+        integer rx_before;
+        integer tx_before;
+        begin
+            rx_before = rx_flashes;
+            tx_before = tx_flashes;
+            send_udp(len, LOCAL_IP, UDP_PORT, csum_mode);
+            wait_replies("UDP datagram");
+            #(2 * ETH_FLASH_NS);
+            if (rx_flashes !== rx_before + 1 || tx_flashes !== tx_before + 1) begin
+                errors = errors + 1;
+                $error("datagram of %0d bytes: %0d receive and %0d transmit flashes",
                        len, rx_flashes - rx_before, tx_flashes - tx_before);
             end
         end
@@ -806,6 +921,37 @@ module xcku5p_fmc_bringup_tb;
             send_arp(LOCAL_IP ^ 32'h1);
             expect_silence("ARP request for another IP", 1'b1);
 
+            // UDP echo: payloads either side of the beat, of the
+            // minimum frame (18 bytes) and the largest unfragmented
+            // one, then one without a checksum
+            udp_alone(1, 0);
+            udp_alone(6, 0);
+            udp_alone(7, 0);
+            udp_alone(8, 0);
+            udp_alone(17, 0);
+            udp_alone(18, 0);
+            udp_alone(19, 0);
+            udp_alone(1472, 0);
+            udp_alone(33, 1);
+
+            // A ping between two datagrams, minimum gap: three frames
+            send_udp(64, LOCAL_IP, UDP_PORT, 0);
+            send_ping(48, LOCAL_IP, 1'b0, -1);
+            send_udp(5, LOCAL_IP, UDP_PORT, 0);
+            wait_replies("datagram, ping, datagram in a row");
+            #(2 * ETH_FLASH_NS);
+
+            // Datagrams nothing answers
+            silent_rx_before = rx_flashes;
+            send_udp(64, LOCAL_IP, UDP_PORT + 16'd1, 0);
+            expect_silence("datagram for another port", 1'b1);
+            send_udp(64, LOCAL_IP, UDP_PORT, 2);
+            expect_silence("datagram with a wrong checksum", 1'b1);
+            send_udp(64, LOCAL_IP ^ 32'h100, UDP_PORT, 0);
+            expect_silence("datagram for another IP", 1'b1);
+            send_udp(0, LOCAL_IP, UDP_PORT, 0);
+            expect_silence("datagram without payload", 1'b1);
+
             // KEY1 silences the endpoint, which comes back after it
             key_n[0] = 1'b0;
             #(40 * RXC_NS);
@@ -833,10 +979,12 @@ module xcku5p_fmc_bringup_tb;
             wait_replies("ARP request after reset");
             #(2 * ETH_FLASH_NS);
             ping_alone(56);
+            udp_alone(100, 0);
 
-            // One ARP reply, nine echoes alone, three in a row, and
-            // the two after the reset
-            if (rep_expected !== 15 || rep_checked !== rep_expected || tx_frames !== rep_expected) begin
+            // One ARP reply, nine echoes alone, three in a row, nine
+            // datagrams alone, three frames in a row, and the three
+            // after the reset
+            if (rep_expected !== 28 || rep_checked !== rep_expected || tx_frames !== rep_expected) begin
                 errors = errors + 1;
                 $error("%0d replies checked, %0d owed, %0d frames sent",
                        rep_checked, rep_expected, tx_frames);

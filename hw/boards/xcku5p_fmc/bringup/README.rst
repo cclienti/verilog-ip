@@ -11,7 +11,7 @@ resources and this repository's flow on the part, and nothing else:
 the 200 MHz differential oscillator, the four LEDs, the four keys,
 the UART behind the FT2232HQ of the USB Type-C debug port, echoed
 through `simple_uart <../../../lib/simple_uart/README.rst>`_, and the
-Gigabit Ethernet port, which answers ARP and ping.
+Gigabit Ethernet port, which answers ARP and ping and echoes UDP.
 
 What the board shows once the bitstream is loaded:
 
@@ -31,6 +31,24 @@ What the board shows once the bitstream is loaded:
   locked, a key then inverting it. **LED2** also flashes on every
   frame the MAC receives without error, **LED3** on every frame it
   sends.
+- A UDP datagram sent to port 7 of that address comes back to the
+  port it left from, payload unchanged. Measured on the board on
+  2027-01-02: 1000 datagrams at each of 1, 6, 7, 8, 17, 18, 19, 100,
+  500, 1471 and 1472 payload bytes, sent one after the reply of the
+  previous, all came back identical, about 1.3 ms each; port 8 stays
+  silent. With the echo the design takes 4724 LUT (4065 logic, 659
+  memory), 2578 flops and 3 block RAM tiles, and the Ethernet logic
+  keeps 2.560 ns of setup slack at 8 ns.
+- Bursts of 20000 numbered datagrams sent without waiting for the
+  echoes, three times each, same day: all back and in order at 100
+  and 500 payload bytes; 1 missing of 20000 at 1000 bytes and 2 at
+  1472, whole datagrams, none corrupted, the PC saturating the link
+  at those two sizes. Before ``rgmii_mac_tx`` was made to follow a
+  waiting frame by exactly 12 byte times instead of 13, the same
+  bursts lost 25, 17 and 14 datagrams at 500, 1000 and 1472 bytes.
+  What is left scales with the bytes sent, not with the frames,
+  which is what a transmit clock a little slower than the PC's would
+  give: a guess, the two clocks were not measured.
 
 Status: the oscillator, LED, key and UART part is simulated, linted,
 placed and routed, and loaded on the board over JTAG with Vivado
@@ -186,14 +204,17 @@ page 14, since the vendor has no Ethernet example:
 The datapath, all of it on the PHY's receive clock::
 
   RGMII pins -> DDR registers -> rgmii_mac_rx -> axi_stream_upsizer (8 -> 64)
-             -> axi_stream_eth_endpoint_64b
+             -> axi_stream_eth_udp_endpoint_64b (m_app wired back to s_app)
              -> axi_stream_downsizer (64 -> 8) -> rgmii_mac_tx -> DDR registers
 
 `rgmii_mac_rx <../../../network/ethernet/rgmii_mac_rx/README.rst>`_ and
 `rgmii_mac_tx <../../../network/ethernet/rgmii_mac_tx/README.rst>`_ are
-byte-wide; `axi_stream_eth_endpoint_64b
-<../../../network/ethernet/axi_stream_eth_endpoint_64b/README.rst>`_ is
-the ARP and ICMP echo endpoint on a 64-bit stream. The downsizer takes
+byte-wide; ``axi_stream_eth_udp_endpoint_64b`` is `axi_stream_eth_endpoint_64b
+<../../../network/ethernet/axi_stream_eth_endpoint_64b/README.rst>`_,
+the ARP and ICMP echo endpoint on a 64-bit stream, with a UDP socket
+behind it. Its received-datagram stream is wired straight back to its
+datagram input, the peer it names becoming the destination: that wire
+is the whole echo server, on ``UDP_PORT``, 7 by default. The downsizer takes
 one beat every eight clocks, which is the rate of the wire: in
 simulation the transmit MAC never waited for a byte, from the shortest
 reply to a 1514-byte one.
@@ -326,6 +347,16 @@ KEY1 silences the endpoint. The bench gives the endpoint an identity
 that is not the default one, so that parameters wired to a constant
 would show. Twenty mutations of the wrapper's Ethernet part were run
 against it, each one failing the bench.
+
+UDP datagrams to the echo port come back for payloads of 1 to 1472
+bytes, either side of the beat and of the minimum frame, and for one
+without a checksum; a ping between two datagrams with the minimum gap
+gives three frames; another port, a wrong checksum, another IP and an
+empty datagram get nothing. Seven mutations of the echo wire were
+run: six fail the bench, and the seventh, the echo ignoring the
+transmit buffer's backpressure, passes, because that buffer empties
+as fast as the wire fills it and never refuses a beat here. The
+endpoint's own bench is where that path is stalled.
 
 The pin registers and the MMCM are device primitives, replaced in
 simulation by a behavioural equivalent written beside them: the bench

@@ -7,7 +7,10 @@ TOP_DEPS          ?= ../../../../lib/simple_uart \
 			../../../../lib/axi_stream_downsizer \
 			../../../../network/ethernet/rgmii_mac_rx \
 			../../../../network/ethernet/rgmii_mac_tx \
-			../../../../network/ethernet/axi_stream_eth_endpoint_64b
+			../../../../network/ethernet/axi_stream_eth_udp_endpoint_64b \
+			../../../../network/ethernet/axi_stream_eth_endpoint_64b \
+			../../../../network/ethernet/axi_stream_udp_socket/src/axi_stream_udp_socket_64b.sv \
+			../../../../lib/axi_stream_head_pad
 
 TESTBENCH_MODULE  ?= xcku5p_fmc_bringup_tb
 TESTBENCH_FILE    ?= ../src/xcku5p_fmc_bringup_tb.sv
