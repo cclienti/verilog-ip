@@ -32,6 +32,20 @@ Transmit: a packet mux merges the two responders' frames and
 pads them and appends the FCS. A reply leaves without a gap when
 ``m_axi_tready`` is held, which a MAC transmitter requires.
 
+A transport plugs in from outside. With ``L4_PROTOCOL`` set to an IPv4
+protocol number — 17 for UDP, 6 for TCP — the IPv4 parser selects that
+protocol beside ICMP: its datagrams leave on ``m_l4_*``, IP header
+removed, with the four side-bands a socket needs, and the socket's
+Ethernet frames enter on ``s_l4_*``, a third input of the transmit
+mux. The side-bands are the parsers' own and hold for the datagram on
+``m_l4_*``, as they do for the ICMP echo responder. With
+``L4_PROTOCOL`` zero, the default, none of it is generated: ``m_l4_*``
+is silent and ``s_l4_*`` is not read. `axi_stream_eth_udp_endpoint_64b
+<../axi_stream_eth_udp_endpoint_64b/README.rst>`_ and
+`axi_stream_eth_tcp_endpoint_64b
+<../axi_stream_eth_tcp_endpoint_64b/README.rst>`_ are this endpoint
+with a socket on those ports.
+
 Parameters
 ----------
 
@@ -39,6 +53,8 @@ Parameters
   (default 9, 4096 bytes).
 - ``LOG2_ICMP_DEPTH``: ICMP message buffer depth in beats, log2
   (default 8, 2048 bytes). A longer echo request is not answered.
+- ``L4_PROTOCOL``: IPv4 protocol number handed to ``m_l4_*``, 0 for
+  none (default 0).
 
 Signals
 -------
@@ -49,6 +65,11 @@ Signals
   ``tuser`` on any beat flags a frame the MAC knows is bad.
 - ``m_axi_*``: AXI stream master, frames to transmit, padded and with
   their FCS.
+- ``m_l4_*``: AXI stream master, datagrams of ``L4_PROTOCOL`` for
+  ``local_ip``, with ``m_l4_src_ip``, ``m_l4_dst_ip``, ``m_l4_length``
+  (bytes) and ``m_l4_src_mac``.
+- ``s_l4_*``: AXI stream slave, whole Ethernet frames of the
+  transport, without FCS.
 - ``learn_valid``, ``learn_mac``, ``learn_ip``: sender mapping of
   every valid ARP packet, one-cycle pulse.
 

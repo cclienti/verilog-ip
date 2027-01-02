@@ -31,6 +31,12 @@ def generator(internals=False):
     blk.add(Disp("learn_mac"))
     blk.add(Disp("learn_ip"))
 
+    # The transport ports, in use when L4_PROTOCOL is set
+    l4 = blk.add(Group("Transport"))
+    l4.add(Disp(["m_l4_tvalid", "m_l4_tlast", "m_l4_tdata", "m_l4_tkeep", "m_l4_tuser", "m_l4_tready"]))
+    l4.add(Disp(["m_l4_src_ip", "m_l4_dst_ip", "m_l4_length", "m_l4_src_mac"]))
+    l4.add(Disp(["s_l4_tvalid", "s_l4_tlast", "s_l4_tdata", "s_l4_tkeep", "s_l4_tuser", "s_l4_tready"]))
+
     if internals:
         seams = blk.add(Group("Seams"))
         seams.add(Disp(["chk_tvalid", "chk_tlast", "chk_tkeep", "chk_tuser"]))
