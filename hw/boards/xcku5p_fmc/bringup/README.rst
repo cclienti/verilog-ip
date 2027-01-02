@@ -11,7 +11,7 @@ resources and this repository's flow on the part, and nothing else:
 the 200 MHz differential oscillator, the four LEDs, the four keys,
 the UART behind the FT2232HQ of the USB Type-C debug port, echoed
 through `simple_uart <../../../lib/simple_uart/README.rst>`_, and the
-Gigabit Ethernet port, which answers ARP and ping and echoes UDP.
+Gigabit Ethernet port, which answers ARP and ping and echoes UDP or TCP.
 
 What the board shows once the bitstream is loaded:
 
@@ -31,6 +31,20 @@ What the board shows once the bitstream is loaded:
   locked, a key then inverting it. **LED2** also flashes on every
   frame the MAC receives without error, **LED3** on every frame it
   sends.
+- With ``ETH_TRANSPORT`` at 6 instead of its default 17, port 7 is a
+  TCP echo instead: one connection at a time, every byte sent back,
+  closed when the client closes. Measured on the board on 2027-01-02
+  from a Linux PC: 200 exchanges at each of ten sizes from 1 to 1460
+  bytes, all identical, about 1.3 ms each; the board closes when the
+  client does; 20 connections in a row; a second client and ports 8
+  and 5000 refused at once, the open connection still serving after
+  them; 2 MB streamed and returned identical at 12.7 Mb/s, which is
+  the 2048-byte window every 1.3 ms of round trip, most of it the
+  PC's USB adapter. That bitstream takes 6938 LUT (5888 logic, 1050
+  memory), 4220 flops and 3 block RAM tiles, and the Ethernet logic
+  keeps 1.889 ns of setup slack at 8 ns. The first load showed what
+  the bench had missed: a SYN for another port got no answer, the
+  reset leaving from the listening port; fixed in the sockets.
 - A UDP datagram sent to port 7 of that address comes back to the
   port it left from, payload unchanged. Measured on the board on
   2027-01-02: 1000 datagrams at each of 1, 6, 7, 8, 17, 18, 19, 100,
@@ -204,7 +218,8 @@ page 14, since the vendor has no Ethernet example:
 The datapath, all of it on the PHY's receive clock::
 
   RGMII pins -> DDR registers -> rgmii_mac_rx -> axi_stream_upsizer (8 -> 64)
-             -> axi_stream_eth_udp_endpoint_64b (m_app wired back to s_app)
+             -> axi_stream_eth_udp_endpoint_64b or axi_stream_eth_tcp_endpoint_64b
+                (m_app wired back to s_app)
              -> axi_stream_downsizer (64 -> 8) -> rgmii_mac_tx -> DDR registers
 
 `rgmii_mac_rx <../../../network/ethernet/rgmii_mac_rx/README.rst>`_ and
@@ -214,7 +229,19 @@ byte-wide; ``axi_stream_eth_udp_endpoint_64b`` is `axi_stream_eth_endpoint_64b
 the ARP and ICMP echo endpoint on a 64-bit stream, with a UDP socket
 behind it. Its received-datagram stream is wired straight back to its
 datagram input, the peer it names becoming the destination: that wire
-is the whole echo server, on ``UDP_PORT``, 7 by default. The downsizer takes
+is the whole echo server, on ``ECHO_PORT``, 7 by default.
+
+The 64-bit endpoint carries one transport, so ``ETH_TRANSPORT`` picks
+which of the two the bitstream holds: 17, the default, the UDP
+endpoint above; 6, `axi_stream_eth_tcp_endpoint_64b
+<../../../network/ethernet/axi_stream_eth_tcp_endpoint_64b/README.rst>`_,
+the same endpoint with a passive TCP socket, wired back the same way,
+the close token included, so the connection closes when the client
+does. For a TCP bitstream::
+
+  make impl.vivado VIVADO_SYNTH_OPTIONS='"-flatten_hierarchy full -generic ETH_TRANSPORT=6"'
+
+The downsizer takes
 one beat every eight clocks, which is the rate of the wire: in
 simulation the transmit MAC never waited for a byte, from the shortest
 reply to a 1514-byte one.
@@ -357,6 +384,24 @@ run: six fail the bench, and the seventh, the echo ignoring the
 transmit buffer's backpressure, passes, because that buffer empties
 as fast as the wire fills it and never refuses a beat here. The
 endpoint's own bench is where that path is stalled.
+
+The bench takes the transport as a parameter and
+``make check-all.iverilog`` or ``check-all.verilator`` runs it for
+both. The iverilog binary does not depend on the parameter, so a
+plain ``check.iverilog TESTBENCH_PARAMS=ETH_TRANSPORT=6`` after a UDP
+run replays the UDP one; the target removes the binary between runs.
+With TCP a client opens a connection, sends segments of 1 to 1460
+bytes, each echoed at the sequence number owed and acknowledged,
+pings in the middle, and closes, the wrapper closing in turn; a
+second client and a SYN for another port get a reset; the port
+serves a new connection afterwards, and after KEY1. Every TCP frame
+sent is parsed by ``tcp_model_pkg``, FCS and both checksums verified.
+Here the echo wire is stalled: the client withholds its
+acknowledgement so that the transmit ring fills, and the bytes that
+wait on the wire must all come out afterwards. Seven mutations of the
+TCP wiring were run, all failing, that stall being what catches a
+ready tied high. Each transport is also sent one frame of the other
+and must stay silent.
 
 The pin registers and the MMCM are device primitives, replaced in
 simulation by a behavioural equivalent written beside them: the bench

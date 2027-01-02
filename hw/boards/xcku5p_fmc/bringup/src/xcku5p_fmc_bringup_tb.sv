@@ -70,10 +70,27 @@
 // without a checksum, and between a ping and another datagram with
 // the minimum gap; another port, a wrong checksum, another IP and an
 // empty datagram get nothing.
+//
+// ETH_TRANSPORT, a parameter of the bench, picks the wrapper's echo:
+// 17, the default, is the UDP one above; 6 is the TCP one, run with
+// TESTBENCH_PARAMS=ETH_TRANSPORT=6. A client then opens a connection,
+// sends segments of 1 to 1460 bytes, each of which must come back in
+// order at the sequence number owed, pings in the middle, and closes;
+// the wrapper must acknowledge everything, close in turn, refuse a
+// second client and a SYN for another port with a reset, and accept a
+// new connection afterwards and after KEY1. Every TCP frame it sends
+// is parsed by tcp_model_pkg, FCS and both checksums verified. Each
+// transport must ignore the other's frames.
 
 `timescale 1 ns / 100 ps
 
-module xcku5p_fmc_bringup_tb;
+module xcku5p_fmc_bringup_tb #(
+    parameter int ETH_TRANSPORT = 17  // echo under test: UDP (17) or TCP (6)
+);
+    import tcp_model_pkg::*;
+
+    localparam bit TCP = ETH_TRANSPORT == 6;
+
 
     localparam int      BEAT_W    = 12;  // heartbeat period, 4096 cycles
     // Activity flash, 8191 cycles or 41 us. Long enough to still be lit
@@ -94,7 +111,7 @@ module xcku5p_fmc_bringup_tb;
     // instead of the parameters would answer for the wrong one
     localparam logic [47:0] LOCAL_MAC = 48'h02_12_34_56_78_C4;
     localparam logic [31:0] LOCAL_IP  = {8'd192, 8'd168, 8'd90, 8'd77};
-    localparam logic [15:0] UDP_PORT  = 16'd4660;
+    localparam logic [15:0] ECHO_PORT  = 16'd4660;
 
     localparam int      ETH_BEAT_W    = 10;  // Ethernet heartbeat, 1024 cycles
     localparam int      ETH_STRETCH_W = 9;   // frame flash, 511 cycles
@@ -143,7 +160,8 @@ module xcku5p_fmc_bringup_tb;
         .STRETCH_W     (STRETCH_W),
         .LOCAL_MAC     (LOCAL_MAC),
         .LOCAL_IP      (LOCAL_IP),
-        .UDP_PORT      (UDP_PORT),
+        .ETH_TRANSPORT (8'(ETH_TRANSPORT)),
+        .ECHO_PORT     (ECHO_PORT),
         .ETH_BEAT_W    (ETH_BEAT_W),
         .ETH_STRETCH_W (ETH_STRETCH_W),
         .ETH_RELOCK_W  (ETH_RELOCK_W)
@@ -627,7 +645,7 @@ module xcku5p_fmc_bringup_tb;
             req[40] = cs[15:8];
             req[41] = cs[7:0];
 
-            if (dst_ip == LOCAL_IP && dst_port == UDP_PORT && len > 0 && csum_mode != 2) begin
+            if (dst_ip == LOCAL_IP && dst_port == ECHO_PORT && len > 0 && csum_mode != 2) begin
                 eth_header(1'b1, PEER_MAC, LOCAL_MAC, 16'h0800);
                 for (int i = 14; i < 42 + len; i++) rpl[i] = 8'h00;
                 rpl[14] = 8'h45;
@@ -643,8 +661,8 @@ module xcku5p_fmc_bringup_tb;
                 cs = inet_csum(1'b1, 14, 20);
                 rpl[24] = cs[15:8];
                 rpl[25] = cs[7:0];
-                rpl[34] = UDP_PORT[15:8];
-                rpl[35] = UDP_PORT[7:0];
+                rpl[34] = ECHO_PORT[15:8];
+                rpl[35] = ECHO_PORT[7:0];
                 rpl[36] = PEER_PORT[15:8];
                 rpl[37] = PEER_PORT[7:0];
                 rpl[38] = 8'((8 + len) >> 8);
@@ -659,6 +677,170 @@ module xcku5p_fmc_bringup_tb;
         end
     endtask
 
+    //----------------------------------------------------------------
+    // TCP client. One connection at a time: what it sent, what came
+    // back, and the two sequence numbers.
+    //----------------------------------------------------------------
+    localparam int TCP_MAX = 8192;
+
+    logic [7:0]  tcp_sent [0:TCP_MAX-1];  // bytes sent on the connection
+    integer      tcp_sent_n   = 0;
+    integer      tcp_echoed_n = 0;        // of them, echoed in order
+    logic [15:0] cli_port     = 16'd0;    // 0: no connection
+    logic [31:0] cli_seq;                 // next sequence number to send
+    logic [31:0] cli_ack;                 // next one expected from the wrapper
+    logic [31:0] srv_acked;               // highest acknowledgement received
+    logic [15:0] srv_window;              // window of the last frame
+    logic        syn_acked  = 1'b0;       // SYN-ACK received
+    logic        fin_seen   = 1'b0;       // the wrapper's FIN received
+    integer      tcp_frames = 0;          // TCP frames the wrapper sent
+    integer      tcp_resets = 0;          // of them, resets to a knock
+    logic [15:0] knock_port = 16'd0;      // source port of a segment a reset must answer
+    logic [15:0] knock_dst;               // the port it was sent to
+    logic [31:0] knock_ack;               // and the acknowledgement it must carry
+
+    // One segment from src_port to dst_port on the wire. seq and ack
+    // are the caller's; the payload is len random bytes, appended to
+    // the connection's record when it is the connection's.
+    task automatic tcp_send(input logic [15:0] src_port, input logic [15:0] dst_port,
+                            input logic [31:0] seq, input logic [31:0] ack,
+                            input logic [7:0] flags, input integer len, input logic [15:0] mss);
+        tcp_hdr_t h;
+        bytes_t   payload;
+        bytes_t   f;
+        begin
+            h          = '0;
+            h.dst_mac  = LOCAL_MAC;
+            h.src_mac  = PEER_MAC;
+            h.ip_id    = 16'($urandom);
+            h.ttl      = 8'd57;
+            h.src_ip   = PEER_IP;
+            h.dst_ip   = LOCAL_IP;
+            h.src_port = src_port;
+            h.dst_port = dst_port;
+            h.seq      = seq;
+            h.ack      = ack;
+            h.flags    = flags;
+            h.window   = 16'd65535;
+            h.mss      = mss;
+            payload    = bytes_new(len);
+            for (int i = 0; i < len; i++) begin
+                payload[i] = 8'($urandom);
+                if (src_port == cli_port) begin
+                    tcp_sent[tcp_sent_n] = payload[i];
+                    tcp_sent_n = tcp_sent_n + 1;
+                end
+            end
+            f = build_frame(h, payload);
+            for (int i = 0; i < f.size(); i++) req[i] = f[i];
+            phy_send(f.size(), 1'b0, -1);
+        end
+    endtask
+
+    // A TCP frame the wrapper sent, FCS stripped: parsed, checked
+    // against the connection, and the connection moved on
+    task automatic tcp_receive(input bytes_t f);
+        tcp_hdr_t h;
+        string    err;
+        bit       ok;
+        bytes_t   payload;
+        begin
+            parse_frame(f, h, err, ok);
+            if (!ok) begin
+                errors = errors + 1;
+                $error("TCP frame %0d does not parse: %s", tcp_frames, err);
+            end
+            else if (h.dst_mac !== PEER_MAC || h.src_mac !== LOCAL_MAC ||
+                     h.dst_ip !== PEER_IP || h.src_ip !== LOCAL_IP) begin
+                errors = errors + 1;
+                $error("TCP frame %0d: addresses %h %h %h %h", tcp_frames,
+                       h.dst_mac, h.src_mac, h.dst_ip, h.src_ip);
+            end
+            else if (knock_port != 16'd0 && h.dst_port === knock_port) begin
+                // The answer to a segment no connection takes
+                // It leaves from the port that was knocked on: a client
+                // drops a reset from any other
+                if (h.flags !== (F_RST | F_ACK) || h.seq !== 32'd0 || h.ack !== knock_ack ||
+                    h.src_port !== knock_dst) begin
+                    errors = errors + 1;
+                    $error("reset to port %0d: from port %0d, flags %s seq %0d ack %h; %0d and %h expected",
+                           knock_port, h.src_port, flags_str(h.flags), h.seq, h.ack,
+                           knock_dst, knock_ack);
+                end
+                tcp_resets = tcp_resets + 1;
+                knock_port = 16'd0;
+            end
+            else if (cli_port == 16'd0 || h.dst_port !== cli_port || h.src_port !== ECHO_PORT) begin
+                errors = errors + 1;
+                $error("TCP frame %0d from port %0d to port %0d, flags %s, and none was owed",
+                       tcp_frames, h.src_port, h.dst_port, flags_str(h.flags));
+            end
+            else if (!syn_acked) begin
+                if (h.flags !== (F_SYN | F_ACK) || h.ack !== cli_seq || h.mss === 16'd0) begin
+                    errors = errors + 1;
+                    $error("SYN-ACK: flags %s ack %h mss %0d", flags_str(h.flags), h.ack, h.mss);
+                end
+                cli_ack    = h.seq + 32'd1;
+                srv_acked  = h.ack;
+                srv_window = h.window;
+                syn_acked  = 1'b1;
+            end
+            else begin
+                payload = frame_payload(f);
+                if ((h.flags & ~(F_ACK | F_PSH | F_FIN)) != 8'h00 || !h.flags[4]) begin
+                    errors = errors + 1;
+                    $error("TCP frame %0d: flags %s on an open connection",
+                           tcp_frames, flags_str(h.flags));
+                end
+                if (h.seq !== cli_ack) begin
+                    errors = errors + 1;
+                    $error("TCP frame %0d: sequence %h, %h expected", tcp_frames, h.seq, cli_ack);
+                end
+                if (seq_lt(cli_seq, h.ack) || seq_lt(h.ack, srv_acked)) begin
+                    errors = errors + 1;
+                    $error("TCP frame %0d: acknowledges %h, after %h and with %h sent",
+                           tcp_frames, h.ack, srv_acked, cli_seq);
+                end
+                else begin
+                    srv_acked = h.ack;
+                end
+                srv_window = h.window;
+                if (fin_seen && (payload.size() != 0 || h.flags[0])) begin
+                    errors = errors + 1;
+                    $error("TCP frame %0d: %0d bytes, flags %s after the wrapper's FIN",
+                           tcp_frames, payload.size(), flags_str(h.flags));
+                end
+                if (tcp_echoed_n + payload.size() > tcp_sent_n) begin
+                    errors = errors + 1;
+                    $error("TCP frame %0d: %0d bytes echoed with %0d owed", tcp_frames,
+                           payload.size(), tcp_sent_n - tcp_echoed_n);
+                end
+                else begin
+                    for (int i = 0; i < payload.size(); i++) begin
+                        if (payload[i] !== tcp_sent[tcp_echoed_n + i]) begin
+                            errors = errors + 1;
+                            $error("TCP frame %0d: echoed byte %0d is 0x%02x, 0x%02x sent",
+                                   tcp_frames, tcp_echoed_n + i, payload[i],
+                                   tcp_sent[tcp_echoed_n + i]);
+                        end
+                    end
+                    tcp_echoed_n = tcp_echoed_n + payload.size();
+                end
+                cli_ack = cli_ack + 32'(payload.size());
+                if (h.flags[0]) begin
+                    // The close comes back behind every byte, as it was sent
+                    if (tcp_echoed_n != tcp_sent_n) begin
+                        errors = errors + 1;
+                        $error("FIN with %0d bytes still owed", tcp_sent_n - tcp_echoed_n);
+                    end
+                    fin_seen = 1'b1;
+                    cli_ack  = cli_ack + 32'd1;
+                end
+            end
+            tcp_frames = tcp_frames + 1;
+        end
+    endtask
+
     // The PHY's transmit side: with its TXC delay on, it samples the
     // pins 2 ns after each edge of the clock it is given
     logic [7:0] cap [0:MAX_FRAME+15];  // frame being captured, preamble included
@@ -667,11 +849,44 @@ module xcku5p_fmc_bringup_tb;
     logic       tx_en_m;               // TX_CTL of the rising edge
     integer     tx_frames = 0;
 
+    // A captured frame is the TCP echo's: IPv4, protocol 6
+    function automatic logic cap_is_tcp;
+        return TCP && cap_n >= 8 + 64 && cap[8 + 12] === 8'h08 && cap[8 + 13] === 8'h00 &&
+               cap[8 + 23] === 8'd6;
+    endfunction
+
+    // A TCP frame: preamble and FCS checked here, the rest by the client
+    task automatic check_tcp;
+        logic [31:0] c;
+        bytes_t      f;
+        begin
+            c = 32'hFFFFFFFF;
+            for (int i = 8; i < cap_n - 4; i++) c = crc_byte(c, cap[i]);
+            c = ~c;
+            for (int i = 0; i < 8; i++) begin
+                if (cap[i] !== (i < 7 ? 8'h55 : 8'hD5)) begin
+                    errors = errors + 1;
+                    $error("TCP frame %0d: preamble byte %0d is 0x%02x", tcp_frames, i, cap[i]);
+                end
+            end
+            if ({cap[cap_n-1], cap[cap_n-2], cap[cap_n-3], cap[cap_n-4]} !== c) begin
+                errors = errors + 1;
+                $error("TCP frame %0d: wrong FCS", tcp_frames);
+            end
+            f = bytes_new(cap_n - 12);
+            for (int i = 0; i < cap_n - 12; i++) f[i] = cap[8 + i];
+            tcp_receive(f);
+        end
+    endtask
+
     task automatic check_reply;
         integer base;
         begin
             tx_frames = tx_frames + 1;
-            if (rep_checked >= rep_expected) begin
+            if (cap_is_tcp()) begin
+                check_tcp;
+            end
+            else if (rep_checked >= rep_expected) begin
                 errors = errors + 1;
                 $error("a frame of %0d bytes was sent and none was owed", cap_n);
             end
@@ -772,7 +987,7 @@ module xcku5p_fmc_bringup_tb;
         begin
             rx_before = rx_flashes;
             tx_before = tx_flashes;
-            send_udp(len, LOCAL_IP, UDP_PORT, csum_mode);
+            send_udp(len, LOCAL_IP, ECHO_PORT, csum_mode);
             wait_replies("UDP datagram");
             #(2 * ETH_FLASH_NS);
             if (rx_flashes !== rx_before + 1 || tx_flashes !== tx_before + 1) begin
@@ -784,6 +999,194 @@ module xcku5p_fmc_bringup_tb;
     endtask
 
     integer silent_rx_before;  // receive flashes before an unanswered frame
+
+    // Waits, a frame at a time, for the connection to reach a state
+    localparam int TCP_WAIT = 60000;  // clocks: a delayed acknowledgement and a long frame
+
+    task automatic tcp_wait_syn_ack;
+        integer spent;
+        begin
+            spent = 0;
+            while (!syn_acked && spent < TCP_WAIT) begin
+                @(posedge phy_rxc);
+                spent = spent + 1;
+            end
+            if (!syn_acked) begin
+                errors = errors + 1;
+                $error("no SYN-ACK");
+            end
+        end
+    endtask
+
+    // Everything sent is acknowledged and echoed
+    task automatic tcp_wait_echo(input string what);
+        integer spent;
+        begin
+            spent = 0;
+            while ((tcp_echoed_n != tcp_sent_n || srv_acked !== cli_seq) && spent < TCP_WAIT) begin
+                @(posedge phy_rxc);
+                spent = spent + 1;
+            end
+            if (tcp_echoed_n != tcp_sent_n || srv_acked !== cli_seq) begin
+                errors = errors + 1;
+                $error("%s: %0d bytes echoed of %0d, acknowledged %h of %h", what,
+                       tcp_echoed_n, tcp_sent_n, srv_acked, cli_seq);
+            end
+        end
+    endtask
+
+    task automatic tcp_wait_reset(input string what);
+        integer spent;
+        begin
+            spent = 0;
+            while (knock_port != 16'd0 && spent < TCP_WAIT) begin
+                @(posedge phy_rxc);
+                spent = spent + 1;
+            end
+            if (knock_port != 16'd0) begin
+                errors = errors + 1;
+                $error("%s: no reset", what);
+                knock_port = 16'd0;
+            end
+        end
+    endtask
+
+    // A SYN nothing may accept: answered by a reset that acknowledges it
+    task automatic tcp_knock(input logic [15:0] src_port, input logic [15:0] dst_port,
+                             input string what);
+        logic [31:0] seq;
+        begin
+            seq        = $urandom;
+            knock_ack  = seq + 32'd1;
+            knock_port = src_port;
+            knock_dst  = dst_port;
+            tcp_send(src_port, dst_port, seq, 32'd0, F_SYN, 0, 16'd1460);
+            tcp_wait_reset(what);
+        end
+    endtask
+
+    task automatic tcp_open(input logic [15:0] port);
+        begin
+            cli_port     = port;
+            cli_seq      = $urandom;
+            syn_acked    = 1'b0;
+            fin_seen     = 1'b0;
+            tcp_sent_n   = 0;
+            tcp_echoed_n = 0;
+            tcp_send(cli_port, ECHO_PORT, cli_seq, 32'd0, F_SYN, 0, 16'd1460);
+            cli_seq = cli_seq + 32'd1;
+            tcp_wait_syn_ack;
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK, 0, 16'd0);
+        end
+    endtask
+
+    // One segment of len bytes, its echo, and the acknowledgement of it
+    task automatic tcp_data(input integer len);
+        begin
+            if (int'(srv_window) < len) begin
+                errors = errors + 1;
+                $error("window of %0d bytes before a segment of %0d", srv_window, len);
+            end
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK | F_PSH, len, 16'd0);
+            cli_seq = cli_seq + 32'(len);
+            tcp_wait_echo($sformatf("segment of %0d bytes", len));
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK, 0, 16'd0);
+        end
+    endtask
+
+    // One segment and its echo, which is left unacknowledged
+    task automatic tcp_data_held(input integer len);
+        begin
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK | F_PSH, len, 16'd0);
+            cli_seq = cli_seq + 32'(len);
+            tcp_wait_echo($sformatf("segment of %0d bytes", len));
+        end
+    endtask
+
+    // The client closes; the wrapper acknowledges and closes in turn
+    task automatic tcp_close;
+        integer spent;
+        begin
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_FIN | F_ACK, 0, 16'd0);
+            cli_seq = cli_seq + 32'd1;
+            spent   = 0;
+            while ((!fin_seen || srv_acked !== cli_seq) && spent < TCP_WAIT) begin
+                @(posedge phy_rxc);
+                spent = spent + 1;
+            end
+            if (!fin_seen || srv_acked !== cli_seq) begin
+                errors = errors + 1;
+                $error("close: FIN received %b, acknowledged %h of %h", fin_seen, srv_acked, cli_seq);
+            end
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK, 0, 16'd0);
+            // Nothing more is owed on that connection
+            #(2 * ETH_FLASH_NS);
+            cli_port = 16'd0;
+        end
+    endtask
+
+    integer tcp_frames_before;
+    logic [31:0] held_ack;  // acknowledgement number kept back by the client
+
+    task automatic tcp_tests;
+        begin
+            // A SYN for another port, before any connection
+            tcp_knock(16'd40001, ECHO_PORT + 16'd1, "SYN for another port");
+
+            // One connection: segments either side of the beat and of
+            // the minimum frame (6 bytes), and the largest
+            tcp_open(16'd50123);
+            tcp_data(1);
+            tcp_data(5);
+            tcp_data(6);
+            tcp_data(7);
+            tcp_data(8);
+            tcp_data(9);
+            tcp_data(100);
+            // A ping and a second client in the middle of it
+            send_ping(48, LOCAL_IP, 1'b0, -1);
+            wait_replies("echo request on an open connection");
+            tcp_knock(16'd40002, ECHO_PORT, "second client");
+            tcp_data(1460);
+            tcp_data(33);
+            // Two segments with the minimum gap, echoed in order
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK | F_PSH, 300, 16'd0);
+            cli_seq = cli_seq + 32'd300;
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK | F_PSH, 11, 16'd0);
+            cli_seq = cli_seq + 32'd11;
+            tcp_wait_echo("two segments in a row");
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK, 0, 16'd0);
+
+            // The echo wire stalled: a segment whose echo is left
+            // unacknowledged stays in the transmit ring, which the
+            // next one then fills. Its last bytes wait on the wire
+            // until the acknowledgement frees the ring, and must not
+            // be lost there.
+            held_ack = cli_ack;
+            tcp_data_held(1460);
+            // The second segment must not acknowledge the echo either
+            tcp_send(cli_port, ECHO_PORT, cli_seq, held_ack, F_ACK | F_PSH, 1460, 16'd0);
+            cli_seq = cli_seq + 32'd1460;
+            repeat (4000) @(posedge phy_rxc);
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK, 0, 16'd0);
+            tcp_wait_echo("segment behind a full ring");
+            tcp_send(cli_port, ECHO_PORT, cli_seq, cli_ack, F_ACK, 0, 16'd0);
+            tcp_close;
+
+            // The port is free again
+            tcp_open(16'd50124);
+            tcp_data(64);
+            tcp_close;
+
+            // A datagram to the echo port is not this transport's
+            tcp_frames_before = tcp_frames;
+            silent_rx_before  = rx_flashes;
+            send_udp(64, LOCAL_IP, ECHO_PORT, 0);
+            rep_expected = rep_expected - 1;
+            expect_silence("UDP datagram with the TCP echo", 1'b1);
+        end
+    endtask
+
 
     // A frame that must stay unanswered: what has to follow is sent
     // by the caller, this waits long enough for a reply to show
@@ -921,36 +1324,46 @@ module xcku5p_fmc_bringup_tb;
             send_arp(LOCAL_IP ^ 32'h1);
             expect_silence("ARP request for another IP", 1'b1);
 
-            // UDP echo: payloads either side of the beat, of the
-            // minimum frame (18 bytes) and the largest unfragmented
-            // one, then one without a checksum
-            udp_alone(1, 0);
-            udp_alone(6, 0);
-            udp_alone(7, 0);
-            udp_alone(8, 0);
-            udp_alone(17, 0);
-            udp_alone(18, 0);
-            udp_alone(19, 0);
-            udp_alone(1472, 0);
-            udp_alone(33, 1);
+            if (TCP) begin
+                tcp_tests;
+            end
+            else begin
+                // UDP echo: payloads either side of the beat, of the
+                // minimum frame (18 bytes) and the largest unfragmented
+                // one, then one without a checksum
+                udp_alone(1, 0);
+                udp_alone(6, 0);
+                udp_alone(7, 0);
+                udp_alone(8, 0);
+                udp_alone(17, 0);
+                udp_alone(18, 0);
+                udp_alone(19, 0);
+                udp_alone(1472, 0);
+                udp_alone(33, 1);
 
-            // A ping between two datagrams, minimum gap: three frames
-            send_udp(64, LOCAL_IP, UDP_PORT, 0);
-            send_ping(48, LOCAL_IP, 1'b0, -1);
-            send_udp(5, LOCAL_IP, UDP_PORT, 0);
-            wait_replies("datagram, ping, datagram in a row");
-            #(2 * ETH_FLASH_NS);
+                // A ping between two datagrams, minimum gap: three frames
+                send_udp(64, LOCAL_IP, ECHO_PORT, 0);
+                send_ping(48, LOCAL_IP, 1'b0, -1);
+                send_udp(5, LOCAL_IP, ECHO_PORT, 0);
+                wait_replies("datagram, ping, datagram in a row");
+                #(2 * ETH_FLASH_NS);
 
-            // Datagrams nothing answers
-            silent_rx_before = rx_flashes;
-            send_udp(64, LOCAL_IP, UDP_PORT + 16'd1, 0);
-            expect_silence("datagram for another port", 1'b1);
-            send_udp(64, LOCAL_IP, UDP_PORT, 2);
-            expect_silence("datagram with a wrong checksum", 1'b1);
-            send_udp(64, LOCAL_IP ^ 32'h100, UDP_PORT, 0);
-            expect_silence("datagram for another IP", 1'b1);
-            send_udp(0, LOCAL_IP, UDP_PORT, 0);
-            expect_silence("datagram without payload", 1'b1);
+                // Datagrams nothing answers
+                silent_rx_before = rx_flashes;
+                send_udp(64, LOCAL_IP, ECHO_PORT + 16'd1, 0);
+                expect_silence("datagram for another port", 1'b1);
+                send_udp(64, LOCAL_IP, ECHO_PORT, 2);
+                expect_silence("datagram with a wrong checksum", 1'b1);
+                send_udp(64, LOCAL_IP ^ 32'h100, ECHO_PORT, 0);
+                expect_silence("datagram for another IP", 1'b1);
+                send_udp(0, LOCAL_IP, ECHO_PORT, 0);
+                expect_silence("datagram without payload", 1'b1);
+
+                // A SYN to the echo port is not this transport's
+                silent_rx_before = rx_flashes;
+                tcp_send(16'd50123, ECHO_PORT, 32'd1000, 32'd0, F_SYN, 0, 16'd1460);
+                expect_silence("TCP SYN with the UDP echo", 1'b1);
+            end
 
             // KEY1 silences the endpoint, which comes back after it
             key_n[0] = 1'b0;
@@ -969,7 +1382,7 @@ module xcku5p_fmc_bringup_tb;
             send_ping(40, LOCAL_IP, 1'b0, -1);
             rep_expected = rep_expected - 2;
             #(2 * ETH_FLASH_NS);
-            if (tx_frames !== rep_checked || rep_checked !== rep_expected) begin
+            if (tx_frames - tcp_frames !== rep_checked || rep_checked !== rep_expected) begin
                 errors = errors + 1;
                 $error("a frame was sent during reset");
             end
@@ -979,15 +1392,32 @@ module xcku5p_fmc_bringup_tb;
             wait_replies("ARP request after reset");
             #(2 * ETH_FLASH_NS);
             ping_alone(56);
-            udp_alone(100, 0);
+            if (TCP) begin
+                tcp_open(16'd50125);
+                tcp_data(100);
+                tcp_close;
+            end
+            else begin
+                udp_alone(100, 0);
+            end
 
-            // One ARP reply, nine echoes alone, three in a row, nine
-            // datagrams alone, three frames in a row, and the three
-            // after the reset
-            if (rep_expected !== 28 || rep_checked !== rep_expected || tx_frames !== rep_expected) begin
+            // One ARP reply, nine echoes alone, three in a row, and
+            // the two after the reset; with UDP nine datagrams alone,
+            // three frames in a row and one after the reset, with TCP
+            // one echo on the open connection. The TCP frames are
+            // counted apart: two resets, and at least a SYN-ACK, an
+            // echo per segment and a FIN on each of three connections.
+            if (rep_expected !== (TCP ? 16 : 28) || rep_checked !== rep_expected ||
+                tx_frames - tcp_frames !== rep_expected) begin
                 errors = errors + 1;
-                $error("%0d replies checked, %0d owed, %0d frames sent",
-                       rep_checked, rep_expected, tx_frames);
+                $error("%0d replies checked, %0d owed, %0d frames sent, %0d of them TCP",
+                       rep_checked, rep_expected, tx_frames, tcp_frames);
+            end
+            $display("xcku5p_fmc_bringup_tb: %s echo, %0d frames sent, %0d of them TCP",
+                     TCP ? "TCP" : "UDP", tx_frames, tcp_frames);
+            if (TCP ? (tcp_resets !== 2 || tcp_frames < 2 + 3 * 2 + 13) : tcp_frames !== 0) begin
+                errors = errors + 1;
+                $error("%0d TCP frames, %0d of them resets", tcp_frames, tcp_resets);
             end
         end
     endtask
