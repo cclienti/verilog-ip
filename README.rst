@@ -31,9 +31,9 @@ Arithmetic
 +--------------------------------------------------------------+----------------------------------------------+
 | `smalldiv <hw/lib/smalldiv/README.rst>`_                     | Small Constant Divider                       |
 +--------------------------------------------------------------+----------------------------------------------+
-| `seqdiv <hw/lib/seqdiv/README.rst>`_                         | Sequential Divider, radix 2^k                |
+| `seqdiv <hw/lib/seqdiv/README.rst>`_                         | Sequential and Pipelined Divider, radix 2^k  |
 +--------------------------------------------------------------+----------------------------------------------+
-| `cordic <hw/lib/cordic/README.rst>`_                         | Sequential CORDIC, rotation and vectoring    |
+| `cordic <hw/lib/cordic/README.rst>`_                         | Sequential and Pipelined CORDIC              |
 +--------------------------------------------------------------+----------------------------------------------+
 | `barrel <hw/lib/barrel/README.rst>`_                         | Barrel Shifter                               |
 +--------------------------------------------------------------+----------------------------------------------+

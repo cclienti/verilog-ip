@@ -18,9 +18,9 @@ Arithmetic
 +---------------------------------------------------------------+----------------------------------------------+
 | `smalldiv <smalldiv/README.rst>`_                             | Small Constant Divider                       |
 +---------------------------------------------------------------+----------------------------------------------+
-| `seqdiv <seqdiv/README.rst>`_                                 | Sequential Divider, radix 2^k                |
+| `seqdiv <seqdiv/README.rst>`_                                 | Sequential and Pipelined Divider, radix 2^k  |
 +---------------------------------------------------------------+----------------------------------------------+
-| `cordic <cordic/README.rst>`_                                 | Sequential CORDIC, rotation and vectoring    |
+| `cordic <cordic/README.rst>`_                                 | Sequential and Pipelined CORDIC              |
 +---------------------------------------------------------------+----------------------------------------------+
 | `barrel <barrel/README.rst>`_                                 | Right Barrel Shifter with sign extension     |
 +---------------------------------------------------------------+----------------------------------------------+

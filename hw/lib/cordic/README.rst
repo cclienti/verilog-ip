@@ -72,6 +72,67 @@ Example Instantiation
      .done(done)
    );
 
+Pipelined version
+-----------------
+
+The ``cordic_pipe`` module is the same CORDIC with its ``WIDTH`` iterations spread over
+``STAGES`` stages, and an operation taken at every cycle. Operands given with ``in_valid`` come
+out with ``out_valid``, ``STAGES`` + 1 cycles later, with the bits ``cordic`` gives. ``STAGES``
+need not divide ``WIDTH``: each stage has ``WIDTH / STAGES`` iterations and the first ones one
+more. It has no ``busy``. The iteration numbers of a stage are constants, so its shifts are wires
+where ``cordic`` has shifters. ``sreset`` clears the valid bits only, which
+drops the operations under way; the results change at every cycle and mean something with
+``out_valid`` only. There is no stall: a result must be taken when it comes out.
+
+=======  ==============  ===============================================
+Name     Default value   Description
+=======  ==============  ===============================================
+WIDTH    16              Width of the coordinates and angles, 8 to 24
+STAGES   5               Stages, 1 to WIDTH
+=======  ==============  ===============================================
+
+Runs on a Kintex UltraScale+ (xcku5p, -2), out of context, placed and routed. Each met its
+constraint, so the clock is a floor:
+
+=====  ======  =======  =====  ==========  ===========
+WIDTH  STAGES  Latency  LUTs   Flip-flops  Clock
+=====  ======  =======  =====  ==========  ===========
+16     16      17       1077   1056        815 MHz
+16     8       9        1084   551         457 MHz
+16     4       5        1086   302         266 MHz
+24     24      25       2269   2239        712 MHz
+24     12      13       2277   1154        407 MHz
+24     6       7        2276   622         247 MHz
+24     5       6        2291   537         212 MHz
+=====  ======  =======  =====  ==========  ===========
+
+The rates of the first line of each width are those of the logic, above what the clock network
+of the device allows.
+
+=========  ===================  =============  ======================================
+Name       I/O type             Range          Description
+=========  ===================  =============  ======================================
+clock      input logic          1              Clock
+sreset     input logic          1              Synchronous reset
+in_valid   input logic          1              Take the operands
+vectoring  input logic          1              Mode: 1 vectoring, 0 rotation
+x_in       input logic signed   [WIDTH-1:0]    Vector, x
+y_in       input logic signed   [WIDTH-1:0]    Vector, y
+z_in       input logic          [WIDTH-1:0]    Angle
+out_valid  output logic         1              The results are those of an operation
+x_out      output logic signed  [WIDTH+1:0]    Result, x or magnitude, with the gain
+y_out      output logic signed  [WIDTH+1:0]    Result, y, with the gain
+z_out      output logic         [WIDTH-1:0]    Result, angle
+=========  ===================  =============  ======================================
+
+It is a top of its own for the lint and the synthesis:
+
+.. code-block:: bash
+
+   cd project
+   make lint.verilator TOP_MODULE=cordic_pipe
+   make impl.vivado    TOP_MODULE=cordic_pipe
+
 Simulation
 ----------
 
@@ -87,10 +148,15 @@ Testing
 The bench runs one lane per ``STEPS`` of 1, 2 and 4 on shared random stimulus: vectors of any
 size, small ones and extremes, angles over the whole turn, ``start`` pulses while busy and reset
 pulses mid-operation. Each result is checked against the same operation in real numbers: within 5
-units on ``x_out`` and ``y_out``, and 2 on ``z_out`` for a vector of 4096 or longer. Each lane also
-runs two behavioural versions, ``cordic_lw_roll`` and ``cordic_lw_unr`` (the cycle loop kept or
-unrolled), lowered by ``verilower`` at that ``STEPS``, and compares every output with ``cordic`` on
-every cycle.
+units on ``x_out`` and ``y_out``, and 2 on ``z_out`` for a vector of 4096 or longer.
+
+Each lane also holds ``cordic_pipe``, in 16, 6 and 1 stages: one iteration per stage, a number
+of stages that does not divide the iterations (3, 3, 3, 3, 2, 2), and all of them in one stage. Every ``start``
+pulse is its ``in_valid``, those ``cordic`` ignores while busy included: several operations are under way at
+once, a quarter of them right behind another. A model of the operations in flight gives
+``out_valid`` at every cycle, each result is checked against real numbers within the same
+bounds, and each result of ``cordic`` is compared bit for bit with the one ``cordic_pipe`` gives
+for the same ``start``, which the bench delays up to the cycle of ``cordic``.
 
 License
 -------

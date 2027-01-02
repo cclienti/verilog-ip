@@ -10,7 +10,7 @@
 // Please see the CERN-OHL-P v2 for applicable conditions.
 
 //-----------------------------------------------------------------------------
-// Title         : Sequential CORDIC, bench
+// Title         : Sequential and Pipelined CORDIC, bench
 //-----------------------------------------------------------------------------
 // File          : cordic_tb.sv
 // Author        : Christophe Clienti <cclienti@wavecruncher.net>
@@ -19,13 +19,18 @@
 // Description :
 // One lane per STEPS of 1, 2 and 4. In each, the hand-written cordic is
 // checked against the same rotation or the same magnitude and angle
-// computed in real numbers, within a few units of the last place. The two
-// modules lowered by verilower at that STEPS -- cordic_lw_roll_k<n>, its
-// cycle loop kept as a loop, and cordic_lw_unr_k<n>, its cycle loop
-// unrolled -- receive the same inputs, and every output bit of each is
-// compared with the reference on every cycle out of reset, the registers
-// none of them resets included. The lowered modules have no parameters:
-// they were lowered at the default WIDTH, the width of the bench.
+// computed in real numbers, within a few units of the last place.
+//
+// Each lane also holds the pipelined cordic_pipe, with a number of stages
+// of the lane's own: one iteration per stage, 6 stages that do not divide
+// the iterations evenly (3 3 3 3 2 2), and a single stage. It takes the start pulses as
+// its in_valid: all of them, those the reference ignores while busy
+// included, so that several operations are under way at once. A model of
+// the operations in flight gives its out_valid at every cycle, each of
+// its results is checked against real numbers as those of the reference
+// are, and a result of the reference is compared bit for bit with the one
+// the pipeline gave for the same start, which the bench delays up to the
+// cycle of the reference.
 //
 // The stimulus is random and shared by the lanes: vectors of any size,
 // small ones and extremes, angles over the whole turn and on its
@@ -39,6 +44,11 @@ module cordic_tb;
     localparam int WIDTH  = 16;
     localparam int CYCLES = 500_000;
     localparam int LANES  = 3;               // STEPS = 1 << lane
+
+    // Stages of the pipelined CORDIC of a lane, no more than WIDTH / STEPS
+    function automatic int stages_of(input int lane);
+        return (lane == 0) ? WIDTH : (lane == 1) ? 6 : 1;
+    endfunction
 
     logic                    clock = 1'b0;   // 100 MHz
     logic                    sreset = 1'b1;  // synchronous reset, random pulses
@@ -87,7 +97,7 @@ module cordic_tb;
     // Lanes
     //-------------------------------------------
     for (genvar g = 0; g < LANES; g++) begin : lane
-        cordic_tb_lane #(.WIDTH(WIDTH), .STEPS(1 << g)) check (
+        cordic_tb_lane #(.WIDTH(WIDTH), .STEPS(1 << g), .STAGES(stages_of(g))) check (
             .clock(clock), .sreset(sreset), .start(start), .vectoring(vectoring),
             .x_in(x_in), .y_in(y_in), .z_in(z_in));
     end
@@ -109,11 +119,12 @@ module cordic_tb;
 
 endmodule
 
-// The checks of one STEPS: the reference against real numbers, the two
-// lowered modules against the reference
+// The checks of one STEPS: the reference against real numbers, the
+// pipelined one against real numbers and against the reference
 module cordic_tb_lane #(
     parameter int WIDTH = 16,
-    parameter int STEPS = 1
+    parameter int STEPS = 1,
+    parameter int STAGES = 16    // of the pipelined CORDIC, no more than WIDTH / STEPS
 ) (
     input logic                    clock,
     input logic                    sreset,
@@ -137,35 +148,26 @@ module cordic_tb_lane #(
         logic                    busy, done;
     } outs_t;
 
-    outs_t r;                    // reference, hand-written
-    outs_t o;                    // lowered, loop rolled
-    outs_t u;                    // lowered, loop unrolled
+    outs_t r;                    // reference
 
     cordic #(.WIDTH(WIDTH), .STEPS(STEPS)) ref_inst (
         .clock(clock), .sreset(sreset), .start(start), .vectoring(vectoring),
         .x_in(x_in), .y_in(y_in), .z_in(z_in),
         .x_out(r.x), .y_out(r.y), .z_out(r.z), .busy(r.busy), .done(r.done));
 
-`define CORDIC_LOWERED(K) \
-    if (STEPS == K) begin : lowered_k``K \
-        cordic_lw_roll_k``K roll_inst ( \
-            .clock(clock), .sreset(sreset), .start(start), .vectoring(vectoring), \
-            .x_in(x_in), .y_in(y_in), .z_in(z_in), \
-            .x_out(o.x), .y_out(o.y), .z_out(o.z), .busy(o.busy), .done(o.done)); \
-        cordic_lw_unr_k``K unr_inst ( \
-            .clock(clock), .sreset(sreset), .start(start), .vectoring(vectoring), \
-            .x_in(x_in), .y_in(y_in), .z_in(z_in), \
-            .x_out(u.x), .y_out(u.y), .z_out(u.z), .busy(u.busy), .done(u.done)); \
-    end
+    // The pipelined CORDIC: a start is an in_valid, taken at every cycle.
+    // Its result comes out DELAY cycles before the reference pulses done.
+    localparam int DELAY = WIDTH / STEPS - STAGES;
 
-    `CORDIC_LOWERED(1)
-    `CORDIC_LOWERED(2)
-    `CORDIC_LOWERED(4)
+    logic                    p_valid;
+    logic signed [WIDTH+1:0] p_x, p_y;
+    logic [WIDTH-1:0]        p_z;
 
-`undef CORDIC_LOWERED
+    cordic_pipe #(.WIDTH(WIDTH), .STAGES(STAGES)) pipe_inst (
+        .clock(clock), .sreset(sreset), .in_valid(start), .vectoring(vectoring),
+        .x_in(x_in), .y_in(y_in), .z_in(z_in),
+        .out_valid(p_valid), .x_out(p_x), .y_out(p_y), .z_out(p_z));
 
-    int  roll_errors = 0;        // cycles where the rolled variant differs
-    int  unr_errors = 0;         // cycles where the unrolled variant differs
     int  wrong = 0;              // results of the reference too far from the real ones
     int  rotations = 0;          // results checked, per mode
     int  vectors = 0;
@@ -187,48 +189,126 @@ module cordic_tb_lane #(
         return (d > 2.0 ** (WIDTH - 1)) ? 2.0 ** WIDTH - d : d;
     endfunction
 
+    // The errors of a result against the same operation in real numbers,
+    // in units of the last place: the larger of those on x and y, and the
+    // one on z
+    task automatic errors_of(input bit vec, input real x, input real y, input real z,
+                             input real x_r, input real y_r, input real z_r,
+                             output real xy_err, output real z_err);
+        real x_e, y_e, z_e, a, m;
+        m = $sqrt(x * x + y * y);
+        a = z * TURN / (2.0 ** WIDTH);
+        if (vec) begin
+            x_e = GAIN * m;
+            y_e = 0.0;
+            z_e = z + $atan2(y, x) * (2.0 ** WIDTH) / TURN;
+        end
+        else begin
+            x_e = GAIN * (x * $cos(a) - y * $sin(a));
+            y_e = GAIN * (x * $sin(a) + y * $cos(a));
+            z_e = 0.0;
+        end
+        xy_err = abs(x_r - x_e);
+        if (abs(y_r - y_e) > xy_err) xy_err = abs(y_r - y_e);
+        // the angle of a short vector is as coarse as its coordinates
+        z_err = (vec && m < FAR) ? 0.0 : angle_error(z_r, z_e);
+    endtask
+
+    // The operations in the pipeline: entry s entered s + 1 cycles ago
+    bit [STAGES:0]           v_sr = '0;
+    bit [STAGES:0]           vec_sr = '0;
+    logic signed [WIDTH-1:0] x_sr [0:STAGES];
+    logic signed [WIDTH-1:0] y_sr [0:STAGES];
+    logic [WIDTH-1:0]        z_sr [0:STAGES];
+    bit  p_valid_q = 1'b0;       // a result came out at the previous cycle
+    int  pipe_valid_errors = 0;  // cycles where out_valid is not the model's
+    int  pipe_wrong = 0;         // results of the pipeline too far from the real ones
+    int  pipe_rotations = 0;     // results checked, per mode
+    int  pipe_vectors = 0;
+    int  pipe_adjacent = 0;      // of which right behind another
+    int  pipe_same = 0;          // results of the reference compared with the pipeline's
+    int  pipe_differs = 0;       // of which differ
+    real pipe_xy_worst = 0.0;    // largest errors met, in units of the last place
+    real pipe_z_worst = 0.0;
+
+    // The outputs of the pipeline, entry d as they were d + 1 cycles ago
+    typedef struct packed {
+        logic                    valid;
+        logic signed [WIDTH+1:0] x, y;
+        logic [WIDTH-1:0]        z;
+    } pipe_t;
+
+    pipe_t p_now;                // at this cycle
+    pipe_t p_dl [0:DELAY];
+    pipe_t p_ref;                // at the cycle of the reference
+
+    assign p_now = {p_valid, p_x, p_y, p_z};
+
+    always @(posedge clock) begin
+        if (!sreset) begin
+            if (p_valid !== v_sr[STAGES]) begin
+                if (pipe_valid_errors < 10)
+                    $display("k%0d at %0t: pipe out_valid is %b, expected %b", STEPS, $time,
+                             p_valid, v_sr[STAGES]);
+                pipe_valid_errors += 1;
+            end
+            else if (p_valid) begin
+                real xy_err, z_err;
+                errors_of(vec_sr[STAGES], $itor(x_sr[STAGES]), $itor(y_sr[STAGES]),
+                          $itor(z_sr[STAGES]), $itor(p_x), $itor(p_y), $itor(p_z), xy_err, z_err);
+                if (vec_sr[STAGES]) pipe_vectors += 1;
+                else                pipe_rotations += 1;
+                pipe_adjacent += 32'(p_valid_q);
+                if (xy_err > pipe_xy_worst) pipe_xy_worst = xy_err;
+                if (z_err > pipe_z_worst) pipe_z_worst = z_err;
+                if (xy_err > XY_MAX || z_err > Z_MAX) begin
+                    if (pipe_wrong < 10)
+                        $display("k%0d: pipe vectoring %0d, (%0d, %0d) angle %0d gives (%0d, %0d) %0d, off by %0.1f on x and y, %0.1f on z",
+                                 STEPS, vec_sr[STAGES], x_sr[STAGES], y_sr[STAGES], z_sr[STAGES],
+                                 p_x, p_y, p_z, xy_err, z_err);
+                    pipe_wrong += 1;
+                end
+            end
+        end
+        p_valid_q = !sreset && v_sr[STAGES];
+        for (int s = STAGES; s > 0; s--) begin
+            x_sr[s] = x_sr[s-1];
+            y_sr[s] = y_sr[s-1];
+            z_sr[s] = z_sr[s-1];
+        end
+        x_sr[0] = x_in;
+        y_sr[0] = y_in;
+        z_sr[0] = z_in;
+        vec_sr  = {vec_sr[STAGES-1:0], vectoring};
+        v_sr    = sreset ? '0 : {v_sr[STAGES-1:0], start};
+    end
+
     always @(posedge clock) begin
         if (sreset) begin
             pending = 1'b0;
         end
         else begin
-            if (o !== r) begin
-                if (roll_errors < 10)
-                    $display("k%0d at %0t: lw_roll differs, ref %h, lw_roll %h", STEPS, $time, r, o);
-                roll_errors = roll_errors + 1;
-            end
-            if (u !== r) begin
-                if (unr_errors < 10)
-                    $display("k%0d at %0t: lw_unr differs, ref %h, lw_unr %h", STEPS, $time, r, u);
-                unr_errors = unr_errors + 1;
-            end
             if (r.done && pending) begin
-                real x_e, y_e, z_e, xy_err, z_err, a, m;
-                m = $sqrt(x_q * x_q + y_q * y_q);
-                a = z_q * TURN / (2.0 ** WIDTH);
-                if (vec_q) begin
-                    x_e = GAIN * m;
-                    y_e = 0.0;
-                    z_e = z_q + $atan2(y_q, x_q) * (2.0 ** WIDTH) / TURN;
-                    vectors += 1;
-                end
-                else begin
-                    x_e = GAIN * (x_q * $cos(a) - y_q * $sin(a));
-                    y_e = GAIN * (x_q * $sin(a) + y_q * $cos(a));
-                    z_e = 0.0;
-                    rotations += 1;
-                end
-                xy_err = abs($itor(r.x) - x_e);
-                if (abs($itor(r.y) - y_e) > xy_err) xy_err = abs($itor(r.y) - y_e);
-                // the angle of a short vector is as coarse as its coordinates
-                z_err = (vec_q && m < FAR) ? 0.0 : angle_error($itor(r.z), z_e);
+                real xy_err, z_err;
+                errors_of(vec_q, x_q, y_q, z_q, $itor(r.x), $itor(r.y), $itor(r.z), xy_err, z_err);
+                if (vec_q) vectors += 1;
+                else       rotations += 1;
                 if (xy_err > xy_worst) xy_worst = xy_err;
                 if (z_err > z_worst) z_worst = z_err;
                 if (xy_err > XY_MAX || z_err > Z_MAX) begin
                     if (wrong < 10)
-                        $display("k%0d: vectoring %0d, (%0.0f, %0.0f) angle %0.0f gives (%0d, %0d) %0d, expected (%0.1f, %0.1f) %0.1f",
-                                 STEPS, vec_q, x_q, y_q, z_q, r.x, r.y, r.z, x_e, y_e, z_e);
+                        $display("k%0d: vectoring %0d, (%0.0f, %0.0f) angle %0.0f gives (%0d, %0d) %0d, off by %0.1f on x and y, %0.1f on z",
+                                 STEPS, vec_q, x_q, y_q, z_q, r.x, r.y, r.z, xy_err, z_err);
                     wrong += 1;
+                end
+                // the pipeline took the same start: the same bits, DELAY cycles ago
+                p_ref = (DELAY == 0) ? p_now : p_dl[(DELAY == 0) ? 0 : DELAY-1];
+                pipe_same += 1;
+                if (p_ref.valid !== 1'b1 || p_ref.x !== r.x || p_ref.y !== r.y || p_ref.z !== r.z) begin
+                    if (pipe_differs < 10)
+                        $display("k%0d at %0t: pipe differs, ref (%0d, %0d) %0d, pipe valid %b (%0d, %0d) %0d",
+                                 STEPS, $time, r.x, r.y, r.z, p_ref.valid, p_ref.x, p_ref.y, p_ref.z);
+                    pipe_differs += 1;
                 end
                 pending = 1'b0;
             end
@@ -240,14 +320,23 @@ module cordic_tb_lane #(
                 pending = 1'b1;
             end
         end
+        for (int d = DELAY; d > 0; d--) begin
+            p_dl[d] = p_dl[d-1];
+        end
+        p_dl[0] = p_now;
     end
 
     // Prints the lane's counts, returns its errors
     function automatic int report();
         $display("  STEPS %0d: %0d rotations and %0d vectorings checked, %0d wrong, within %0.2f on x and y, %0.2f on z",
                  STEPS, rotations, vectors, wrong, xy_worst, z_worst);
-        $display("    mismatching cycles: lw_roll %0d, lw_unr %0d", roll_errors, unr_errors);
-        return wrong + roll_errors + unr_errors + 32'(rotations == 0) + 32'(vectors == 0);
+        $display("    pipe, %0d stages: %0d rotations and %0d vectorings checked, %0d right behind another, %0d wrong, within %0.2f on x and y, %0.2f on z",
+                 STAGES, pipe_rotations, pipe_vectors, pipe_adjacent, pipe_wrong, pipe_xy_worst, pipe_z_worst);
+        $display("    pipe: %0d results of the reference compared, %0d differ, %0d cycles with a wrong out_valid",
+                 pipe_same, pipe_differs, pipe_valid_errors);
+        return wrong + 32'(rotations == 0) + 32'(vectors == 0)
+               + pipe_wrong + pipe_differs + pipe_valid_errors + 32'(pipe_rotations == 0)
+               + 32'(pipe_vectors == 0) + 32'(pipe_adjacent == 0) + 32'(pipe_same == 0);
     endfunction
 
 endmodule

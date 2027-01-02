@@ -10,7 +10,7 @@
 // Please see the CERN-OHL-P v2 for applicable conditions.
 
 //-----------------------------------------------------------------------------
-// Title         : Sequential Unsigned Divider, bench
+// Title         : Sequential and Pipelined Unsigned Dividers, bench
 //-----------------------------------------------------------------------------
 // File          : seqdiv_tb.sv
 // Author        : Christophe Clienti <cclienti@wavecruncher.net>
@@ -19,13 +19,18 @@
 // Description :
 // One lane per RADIX_BITS of 1, 2, 4 and 8. In each, the hand-written seqdiv
 // is checked against the / and % operators on every result: a zero divisor
-// gives a quotient of all ones and the dividend as remainder. The two
-// modules lowered by verilower at that RADIX_BITS -- seqdiv_lw_roll_k<n>,
-// its cycle loop kept as a loop, and seqdiv_lw_unr_k<n>, its cycle loop
-// unrolled -- receive the same inputs, and every output bit of each is
-// compared with the reference on every cycle out of reset, the registers
-// none of them resets included. The lowered modules have no parameters:
-// they were lowered at the default WIDTH, the width of the bench.
+// gives a quotient of all ones and the dividend as remainder.
+//
+// Each lane also holds the pipelined dividers: seqdiv_pipe and
+// seqdiv_pipe_srt at that RADIX_BITS, and seqdiv_pipe_par at a radix and a
+// number of stages of the lane's own -- 16 steps of one bit in 5 stages,
+// 8 of two bits with a register after each, 6 of three bits in 4 stages,
+// which adds zeros above the dividend, 4 of four bits in one stage. They
+// take the start pulses as their in_valid: all of them, those the
+// reference ignores while busy included, so that several divisions are
+// under way at once. For each, a model of the divisions in flight gives
+// its out_valid at every cycle, and each of its results is checked
+// against / and %.
 //
 // The stimulus is random and shared by the lanes: operands of any size and
 // small ones, a zero divisor now and then, start pulses at any time, busy
@@ -99,8 +104,8 @@ module seqdiv_tb;
 
 endmodule
 
-// The checks of one RADIX_BITS: the reference against / and %, the two
-// lowered modules against the reference
+// The checks of one RADIX_BITS: the reference and the pipelined dividers
+// against / and %
 module seqdiv_tb_lane #(
     parameter int WIDTH      = 16,
     parameter int RADIX_BITS = 1
@@ -118,35 +123,52 @@ module seqdiv_tb_lane #(
         logic             busy, done;
     } outs_t;
 
-    outs_t r;                    // reference, hand-written
-    outs_t o;                    // lowered, loop rolled
-    outs_t u;                    // lowered, loop unrolled
+    outs_t r;                    // reference
 
     seqdiv #(.WIDTH(WIDTH), .RADIX_BITS(RADIX_BITS)) ref_inst (
         .clock(clock), .sreset(sreset), .start(start), .dividend(dividend), .divisor(divisor),
         .quotient(r.quotient), .remainder(r.remainder), .busy(r.busy), .done(r.done));
 
-`define SEQDIV_LOWERED(K) \
-    if (RADIX_BITS == K) begin : lowered_k``K \
-        seqdiv_lw_roll_k``K roll_inst ( \
-            .clock(clock), .sreset(sreset), .start(start), .dividend(dividend), \
-            .divisor(divisor), .quotient(o.quotient), .remainder(o.remainder), \
-            .busy(o.busy), .done(o.done)); \
-        seqdiv_lw_unr_k``K unr_inst ( \
-            .clock(clock), .sreset(sreset), .start(start), .dividend(dividend), \
-            .divisor(divisor), .quotient(u.quotient), .remainder(u.remainder), \
-            .busy(u.busy), .done(u.done)); \
-    end
+    // The pipelined dividers: a start is an in_valid, taken at every cycle
+    localparam int STAGES = WIDTH / RADIX_BITS;
 
-    `SEQDIV_LOWERED(1)
-    `SEQDIV_LOWERED(2)
-    `SEQDIV_LOWERED(4)
-    `SEQDIV_LOWERED(8)
+    // seqdiv_pipe_par has a radix and a number of stages of its own
+    localparam int PAR_BITS   = $clog2(RADIX_BITS) + 1;                // 1, 2, 3, 4
+    localparam int PAR_STAGES = (PAR_BITS == 1) ? 5 : (PAR_BITS == 2) ? 8 : (PAR_BITS == 3) ? 4 : 1;
 
-`undef SEQDIV_LOWERED
+    logic             p_valid, s_valid, m_valid;
+    logic [WIDTH-1:0] p_quotient, p_remainder, s_quotient, s_remainder, m_quotient, m_remainder;
 
-    int roll_errors = 0;         // cycles where the rolled variant differs
-    int unr_errors = 0;          // cycles where the unrolled variant differs
+    seqdiv_pipe #(.WIDTH(WIDTH), .RADIX_BITS(RADIX_BITS)) pipe_inst (
+        .clock(clock), .sreset(sreset), .in_valid(start), .dividend(dividend),
+        .divisor(divisor), .out_valid(p_valid), .quotient(p_quotient),
+        .remainder(p_remainder));
+
+    seqdiv_pipe_srt #(.WIDTH(WIDTH), .RADIX_BITS(RADIX_BITS)) srt_inst (
+        .clock(clock), .sreset(sreset), .in_valid(start), .dividend(dividend),
+        .divisor(divisor), .out_valid(s_valid), .quotient(s_quotient),
+        .remainder(s_remainder));
+
+    seqdiv_pipe_par #(.WIDTH(WIDTH), .RADIX_BITS(PAR_BITS), .STAGES(PAR_STAGES)) par_inst (
+        .clock(clock), .sreset(sreset), .in_valid(start), .dividend(dividend),
+        .divisor(divisor), .out_valid(m_valid), .quotient(m_quotient),
+        .remainder(m_remainder));
+
+    seqdiv_tb_pipe #(.WIDTH(WIDTH), .RADIX_BITS(RADIX_BITS), .DELAY(PAR_STAGES), .NAME("par")) par_check (
+        .clock(clock), .sreset(sreset), .in_valid(start), .dividend(dividend),
+        .divisor(divisor), .out_valid(m_valid), .quotient(m_quotient),
+        .remainder(m_remainder));
+
+    seqdiv_tb_pipe #(.WIDTH(WIDTH), .RADIX_BITS(RADIX_BITS), .DELAY(STAGES), .NAME("pipe")) pipe_check (
+        .clock(clock), .sreset(sreset), .in_valid(start), .dividend(dividend),
+        .divisor(divisor), .out_valid(p_valid), .quotient(p_quotient),
+        .remainder(p_remainder));
+
+    seqdiv_tb_pipe #(.WIDTH(WIDTH), .RADIX_BITS(RADIX_BITS), .DELAY(STAGES + 4), .NAME("srt")) srt_check (
+        .clock(clock), .sreset(sreset), .in_valid(start), .dividend(dividend),
+        .divisor(divisor), .out_valid(s_valid), .quotient(s_quotient),
+        .remainder(s_remainder));
+
     int wrong = 0;               // results of the reference that / and % contradict
     int results = 0;             // results checked
     int by_zero = 0;             // of which by a zero divisor
@@ -158,16 +180,6 @@ module seqdiv_tb_lane #(
             pending = 1'b0;
         end
         else begin
-            if (o !== r) begin
-                if (roll_errors < 10)
-                    $display("k%0d at %0t: lw_roll differs, ref %h, lw_roll %h", RADIX_BITS, $time, r, o);
-                roll_errors = roll_errors + 1;
-            end
-            if (u !== r) begin
-                if (unr_errors < 10)
-                    $display("k%0d at %0t: lw_unr differs, ref %h, lw_unr %h", RADIX_BITS, $time, r, u);
-                unr_errors = unr_errors + 1;
-            end
             if (r.done && pending) begin
                 logic [WIDTH-1:0] q, m;
                 q = (b_q == '0) ? '1 : a_q / b_q;
@@ -194,8 +206,81 @@ module seqdiv_tb_lane #(
     function automatic int report();
         $display("  RADIX_BITS %0d: %0d results checked, %0d by zero, %0d wrong", RADIX_BITS,
                  results, by_zero, wrong);
-        $display("    mismatching cycles: lw_roll %0d, lw_unr %0d", roll_errors, unr_errors);
-        return wrong + roll_errors + unr_errors + (results == 0) + (by_zero == 0);
+        return wrong + (results == 0) + (by_zero == 0)
+               + pipe_check.report() + srt_check.report() + par_check.report();
+    endfunction
+
+endmodule
+
+// The checks of one pipelined divider: out_valid at every cycle, DELAY + 1
+// cycles after in_valid, and each result against / and %
+module seqdiv_tb_pipe #(
+    parameter int    WIDTH      = 16,
+    parameter int    RADIX_BITS = 1,
+    parameter int    DELAY      = 16,
+    parameter string NAME       = "pipe"
+) (
+    input logic             clock,
+    input logic             sreset,
+    input logic             in_valid,
+    input logic [WIDTH-1:0] dividend,
+    input logic [WIDTH-1:0] divisor,
+    input logic             out_valid,
+    input logic [WIDTH-1:0] quotient,
+    input logic [WIDTH-1:0] remainder
+);
+
+    // The divisions in the pipeline: entry s entered s + 1 cycles ago
+    bit [DELAY:0]     v_sr = '0;
+    logic [WIDTH-1:0] a_sr [0:DELAY];
+    logic [WIDTH-1:0] b_sr [0:DELAY];
+    bit               valid_q = 1'b0;  // a result came out at the previous cycle
+    int valid_errors = 0;        // cycles where out_valid is not the model's
+    int wrong = 0;               // results that / and % contradict
+    int results = 0;             // results checked
+    int by_zero = 0;             // of which by a zero divisor
+    int adjacent = 0;            // of which right behind another
+
+    always @(posedge clock) begin
+        if (!sreset) begin
+            if (out_valid !== v_sr[DELAY]) begin
+                if (valid_errors < 10)
+                    $display("k%0d at %0t: %s out_valid is %b, expected %b", RADIX_BITS, $time, NAME,
+                             out_valid, v_sr[DELAY]);
+                valid_errors += 1;
+            end
+            else if (out_valid) begin
+                logic [WIDTH-1:0] a, b, q, m;
+                a = a_sr[DELAY];
+                b = b_sr[DELAY];
+                q = (b == '0) ? '1 : a / b;
+                m = (b == '0) ? a : a % b;
+                results  += 1;
+                by_zero  += (b == '0);
+                adjacent += valid_q;
+                if (quotient !== q || remainder !== m) begin
+                    if (wrong < 10)
+                        $display("k%0d: %s %0d / %0d gives %0d rem %0d, expected %0d rem %0d",
+                                 RADIX_BITS, NAME, a, b, quotient, remainder, q, m);
+                    wrong += 1;
+                end
+            end
+        end
+        valid_q = !sreset && v_sr[DELAY];
+        for (int s = DELAY; s > 0; s--) begin
+            a_sr[s] = a_sr[s-1];
+            b_sr[s] = b_sr[s-1];
+        end
+        a_sr[0] = dividend;
+        b_sr[0] = divisor;
+        v_sr    = sreset ? '0 : {v_sr[DELAY-1:0], in_valid};
+    end
+
+    // Prints the counts, returns the errors
+    function automatic int report();
+        $display("    %s: %0d results checked, %0d by zero, %0d right behind another, %0d wrong, %0d cycles with a wrong out_valid",
+                 NAME, results, by_zero, adjacent, wrong, valid_errors);
+        return wrong + valid_errors + (results == 0) + (by_zero == 0) + (adjacent == 0);
     endfunction
 
 endmodule

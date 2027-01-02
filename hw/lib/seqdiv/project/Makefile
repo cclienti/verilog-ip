@@ -7,19 +7,21 @@ TOP_DEPS          ?=
 
 TESTBENCH_MODULE  ?= seqdiv_tb
 TESTBENCH_FILE    ?= ../src/$(TESTBENCH_MODULE).sv
-TESTBENCH_DEPS    ?= $(VERILOWER_OUTPUTS)
+TESTBENCH_DEPS    ?= ../src/seqdiv_pipe.sv ../src/seqdiv_pipe_srt.sv ../src/seqdiv_pipe_par.sv
 
-# The same divider written behaviourally and lowered by verilower, in two
-# variants: its cycle loop kept as a loop (lw_roll) and unrolled, a state
-# per cycle (lw_unr). Each is lowered at RADIX_BITS = 1, 2, 4 and 8, the
-# quotient bits computed per cycle, as <variant>_k<bits>. The hand-written
-# seqdiv stays the design; seqdiv_tb runs every lowered module in lockstep
-# against it at the same RADIX_BITS.
-VERILOWER_RADIX_BITS = 1 2 4 8
-VERILOWER_OUTPUTS    = $(foreach V,roll unr,$(foreach K,$(VERILOWER_RADIX_BITS),../src/seqdiv_lw_$(V)_k$(K).sv))
-$(foreach V,roll unr,$(foreach K,$(VERILOWER_RADIX_BITS), \
-  $(eval VERILOWER_SOURCE.seqdiv_lw_$(V)_k$(K) = ../src/seqdiv_lw_$(V).beh.sv) \
-  $(eval VERILOWER_FLAGS.seqdiv_lw_$(V)_k$(K) = -p '{RADIX_BITS: $(K)}')))
+# seqdiv_pipe is the same division with a stage per cycle of seqdiv, a
+# division taken at every cycle. seqdiv_pipe_srt is the same again by SRT
+# division, its remainder kept in carry-save form, for a high clock rate;
+# seqdiv_pipe_par subtracts every multiple of the divisor side by side, for
+# a short latency. seqdiv_tb checks the three in each lane; for the other
+# targets each is a top of its own, with the constraints of seqdiv_pipe,
+# whose ports they share:
+#   make lint.verilator TOP_MODULE=seqdiv_pipe
+#   make impl.vivado    TOP_MODULE=seqdiv_pipe_srt
+ifneq ($(filter seqdiv_pipe seqdiv_pipe_srt seqdiv_pipe_par,$(TOP_MODULE)),)
+TOP_FILE           = ../src/$(TOP_MODULE).sv
+VIVADO_BOARDFILE  ?= seqdiv_pipe.xdc
+endif
 
 VIVADO_BOARDFILE  ?= seqdiv.xdc
 VIVADO_PROJECT_OOC ?= 1
