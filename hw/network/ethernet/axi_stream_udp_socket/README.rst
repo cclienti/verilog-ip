@@ -321,3 +321,57 @@ not-accepted or no-free-frame-slot dooming does not just fail a
 check, it deadlocks the writer against a full buffer, exactly the
 failure mode the receive buffer's own README warns an oversized or
 misrouted frame invites without it.
+
+64-bit streams
+--------------
+
+``axi_stream_udp_socket_64b`` is the same listener with eight bytes a
+beat on all four streams, for 10G Ethernet: byte ``n`` of a frame in
+beat ``n / 8``, lane ``n % 8``, lane 0 in the low bits. ``tkeep`` is
+read on the last beat only, where the lanes held start from lane 0;
+every other beat is full. Same ports, with a 64-bit ``tdata`` and an
+8-bit ``tkeep`` on each stream, and the same rules for what is
+delivered and what is dropped, with one more: a datagram must end on
+the byte ``s_length`` gives, to the lane. It is written for a clock of
+156.25 MHz rather than for the fewest cycles, and differs in how it
+gets there:
+
+- **Nothing is summed in one cycle.** Both checksums and the IP header
+  checksum run through a register per adder. On receive the payload
+  follows the sum through five registers to meet the verdict on its
+  last beat, where ``tuser`` dooms it in the buffer. On transmit the
+  checksum follows the commit by six cycles and waits in a small FIFO
+  of its own, a word per datagram; a frame starts once its payload and
+  its checksum are both there.
+- **The receive side never stalls and never checks the room.**
+  ``s_axi_tready`` is constant one. The receive buffer, in
+  ``DROP_ON_FULL`` mode, drops by itself and whole a datagram it has
+  no room or no frame slot for.
+- **The UDP header is one beat**, so a received payload needs no
+  realignment. Going out, the 42 header bytes fill five beats and two
+  lanes: an `axi_stream_head_pad
+  <../../../lib/axi_stream_head_pad/README.rst>`_ moves the payload two
+  lanes up and the UDP checksum takes the two lanes it leaves free.
+- **The side-bands are read on the first and on the last beat** of a
+  datagram, not latched: they must hold for all of it, as the IPv4
+  parser holds them.
+
+A frame costs one idle cycle between two, and nothing else: the header
+does not wait for its checksum, which is ready for the fourth header
+beat when the output is never stalled.
+
+``LOG2_RX_DEPTH`` and ``LOG2_TX_DEPTH`` count beats here (default 8,
+2048 bytes), ``LOG2_TX_DEPTH`` 12 at most.
+
+``axi_stream_udp_socket_64b_tb`` wires ``m_app`` back to ``s_app`` like
+the byte-wide bench and checks every reply with ``udp_model_pkg``. It
+walks every rejection, a checksum damaged in each byte of the header
+and of a payload beat, a stream a byte or a beat off ``s_length``, a
+full buffer and no free slot, replies whose UDP and IP header sums
+fold with a carry or reach their top bit, and every payload length
+from 1 to 64 bytes with the output always ready and then stalled. It
+ends on 550 random round trips from two stations, single and in bursts
+of two or three datagrams with no cycle between them, under input
+gaps, output backpressure and a randomly stalled application.
+``make check.iverilog`` runs both benches; ``SIBLING=64b`` points every
+other target at the 64-bit module.
