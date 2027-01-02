@@ -177,6 +177,7 @@ module axi_stream_tcp_socket_64b_tb;
     logic [31:0] srv_ack;          // the last acknowledgement seen
     logic [15:0] srv_wnd;
     integer      n_rst = 0, n_resend = 0, max_pl = 0;
+    logic [15:0] src_port_owed = LISTEN;  // source port every frame must carry
     logic [63:0] st_data;
     logic [7:0]  st_keep;
     logic        st_last;
@@ -227,7 +228,7 @@ module axi_stream_tcp_socket_64b_tb;
                     else begin
                         lpl   = frame_payload(capd);
                         lpl_n = lpl.size();
-                        if (lf.src_mac != LOCAL_MAC || lf.src_ip != LOCAL_IP || lf.src_port != LISTEN) begin
+                        if (lf.src_mac != LOCAL_MAC || lf.src_ip != LOCAL_IP || lf.src_port != src_port_owed) begin
                             errors = errors + 1; $error("frame %0d: not from us", fcount);
                         end
                         if (lf.flags[2]) n_rst = n_rst + 1;
@@ -640,6 +641,21 @@ module axi_stream_tcp_socket_64b_tb;
               "reset is addressed to the offender");
         check(lf.ack == 32'hAAAA0001 && lf.seq == 32'h0, "reset acknowledges the SYN");
         check(conn, "the connection survives a foreign SYN");
+
+        // A SYN for a port nobody listens on: the reset leaves from
+        // that port, or the client would not take it for an answer
+        hf = cli_hdr(F_SYN, 32'hBBBB0000, 32'h0, 16'h0);
+        hf.src_port = 16'd40001; hf.src_ip = 32'h0a000001; hf.dst_port = LISTEN + 16'd1;
+        c0 = n_rst;
+        src_port_owed = LISTEN + 16'd1;
+        send_seg(build_tcp(hf, bytes_new(0)), 0, 32'h0a000001, 48'h112233445566);
+        wait_frame(fcount + 1, "reset for another port");
+        check(n_rst == c0 + 1 && lf.flags == (F_RST|F_ACK), $sformatf("SYN for another port gets a RST, flags %02x", lf.flags));
+        check(lf.src_port == LISTEN + 16'd1 && lf.dst_port == 16'd40001,
+              $sformatf("reset leaves from the port knocked on, %0d to %0d", lf.src_port, lf.dst_port));
+        check(lf.ack == 32'hBBBB0001 && lf.seq == 32'h0, "reset acknowledges that SYN");
+        check(conn, "the connection survives a SYN for another port");
+        src_port_owed = LISTEN;
 
         // A peer RST closes
         h = cli_hdr(F_RST|F_ACK, cli_nxt, cli_ack(), 16'h0);

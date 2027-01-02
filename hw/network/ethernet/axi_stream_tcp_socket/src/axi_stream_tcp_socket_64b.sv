@@ -439,7 +439,7 @@ module axi_stream_tcp_socket_64b #(
     // Reset-request record from the offending segment
     logic [47:0] rst_mac;
     logic [31:0] rst_ip, rst_seq, rst_ack;
-    logic [15:0] rst_sport, rst_len;
+    logic [15:0] rst_sport, rst_dport, rst_len;
     logic        rst_hasack, rst_syn, rst_fin;
 
     //================================================================
@@ -553,7 +553,7 @@ module axi_stream_tcp_socket_64b #(
                 foreign_q     <= is_foreign;   // for the RST addressing at send time
                 // Capture the offending segment for a possible reset
                 rst_mac   <= rx_src_mac; rst_ip <= rx_src_ip;
-                rst_sport <= rx_src_port;
+                rst_sport <= rx_src_port; rst_dport <= rx_dst_port;
                 rst_seq   <= rx_seq; rst_ack <= rx_ack;
                 rst_hasack <= is_ack; rst_len <= rx_paylen;
                 rst_syn <= is_syn; rst_fin <= is_fin;
@@ -706,13 +706,17 @@ module axi_stream_tcp_socket_64b #(
                 tx_ip_id    <= isn_ctr[15:0];
                 tx_window   <= adv_wnd;
                 tx_mss      <= 16'(MSS);
-                tx_src_port <= listen_port;
                 if (sched_kind == K_RST && foreign_q && !giving_up) begin
+                    // From the port the offender wrote to, which is not
+                    // listen_port when nobody listens there: a client
+                    // drops a reset that comes from another port
+                    tx_src_port <= rst_dport;
                     tx_dst_mac  <= rst_mac;
                     tx_dst_port <= rst_sport;
                     tx_dst_ip   <= rst_ip;
                 end
                 else begin
+                    tx_src_port <= listen_port;
                     tx_dst_mac  <= peer_mac;
                     tx_dst_port <= peer_port_q;
                     tx_dst_ip   <= peer_ip_q;

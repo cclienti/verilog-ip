@@ -616,13 +616,17 @@ module axi_stream_tcp_socket #(
                 tx_ip_id    <= isn_ctr[15:0];
                 tx_window   <= adv_wnd;
                 tx_mss      <= 16'(MSS);
-                tx_src_port <= listen_port;
                 if (sched_kind == K_RST && foreign_q && !giving_up) begin
+                    // From the port the offender wrote to, which is not
+                    // listen_port when nobody listens there: a client
+                    // drops a reset that comes from another port
+                    tx_src_port <= rst_dport;
                     tx_dst_mac  <= rst_mac;
                     tx_dst_port <= rst_sport;
                     tx_dst_ip   <= rst_ip;
                 end
                 else begin
+                    tx_src_port <= listen_port;
                     tx_dst_mac  <= peer_mac;
                     tx_dst_port <= peer_port_q;
                     tx_dst_ip   <= peer_ip_q;

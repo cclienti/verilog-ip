@@ -302,6 +302,31 @@ module axi_stream_tcp_socket_tb;
             fb = frame_bytes(fcount - 1); parse_frame(fb, pf, err, ok);
             check(ok && pf.flags[2], $sformatf("foreign SYN gets a RST, flags %02x", pf.flags));
             check(pf.dst_port == 16'd40000, "reset is addressed to the offending port");
+            check(pf.src_port == LISTEN, "and leaves from the listening port");
+        end
+
+        //--- D2. a SYN for a port nobody listens on: a reset from that port ---
+        begin
+            hf = '0;
+            hf.src_ip = CLI_IP; hf.dst_ip = LOCAL_IP;
+            hf.src_port = 16'd40001; hf.dst_port = LISTEN + 16'd1;
+            hf.seq = 32'hBBBB0000; hf.ack = 32'h0; hf.flags = F_SYN; hf.window = 16'd1000;
+            s3 = build_tcp(hf, bytes_new(0));
+            @(negedge clock);
+            for (int i = 0; i < s3.size(); i++) begin
+                @(negedge clock);
+                s_tvalid = 1'b1; s_tdata = s3[i]; s_tlast = (i == s3.size()-1); s_tuser = 1'b0;
+                s_src_ip = CLI_IP; s_dst_ip = LOCAL_IP; s_src_mac = CLI_MAC; s_length = 16'(s3.size());
+                @(posedge clock); while (!s_tready) @(posedge clock);
+            end
+            @(negedge clock); s_tvalid = 1'b0;
+            wait_frame(fcount + 1, "reset for another port");
+            fb = frame_bytes(fcount - 1); parse_frame(fb, pf, err, ok);
+            check(ok && pf.flags[2], $sformatf("SYN for another port gets a RST, flags %02x", pf.flags));
+            check(pf.src_port == LISTEN + 16'd1 && pf.dst_port == 16'd40001,
+                  $sformatf("reset leaves from the port knocked on, %0d to %0d", pf.src_port, pf.dst_port));
+            check(pf.ack == 32'hBBBB0001, "reset acknowledges that SYN");
+            check(conn, "the connection survives a SYN for another port");
         end
 
         //--- close the current connection with a peer RST ---
