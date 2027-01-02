@@ -24,7 +24,10 @@
 // the nibble of the rising edge in the low bits. The preamble and the
 // SFD are generated here, so the AXI stream carries only the frame
 // itself (the FCS included, nothing here computes it). The inter-frame
-// gap of 96 bit times is enforced by holding axi_tready low.
+// gap of 96 bit times is enforced by holding axi_tready low, and is
+// exactly that when the next frame is already waiting: a MAC that
+// echoes a saturated link on the clock it receives on must not send
+// one byte time slower than it is sent to.
 //
 // The DDR registers are device primitives and stay with the board:
 // they send txd[3:0] on the rising edge and txd[7:4] on the falling
@@ -73,7 +76,7 @@ module rgmii_mac_tx (
     //-------------------------------------------
     enum logic [2:0] {
         IDLE, PREAMBLE, DATA, DRAIN, IFG
-    } state, next_state;
+    } state, next_state, start_state;
 
     logic [3:0] count;
 
@@ -94,20 +97,26 @@ module rgmii_mac_tx (
         end
     end
 
+    // Where a frame may start from: IDLE, and the last clock of IFG
+
+    always_comb begin
+        if (axi_tvalid) begin
+            if (axi_tuser) begin
+                start_state = DRAIN; // Frame dead on arrival, no preamble
+            end
+            else begin
+                start_state = PREAMBLE;
+            end
+        end
+        else begin
+            start_state = IDLE;
+        end
+    end
+
     always_comb begin
         case (state)
             default: begin
-                if (axi_tvalid) begin
-                    if (axi_tuser) begin
-                        next_state = DRAIN; // Frame dead on arrival, no preamble
-                    end
-                    else begin
-                        next_state = PREAMBLE;
-                    end
-                end
-                else begin
-                    next_state = IDLE;
-                end
+                next_state = start_state;
             end
 
             PREAMBLE: begin
@@ -145,7 +154,9 @@ module rgmii_mac_tx (
 
             IFG: begin
                 if (count == 4'(IFG_CLOCKS-1)) begin
-                    next_state = IDLE; // Gap elapsed, a new frame may start
+                    // Gap elapsed: a frame that waits starts at once,
+                    // a clock in IDLE would make the gap 13
+                    next_state = start_state;
                 end
                 else begin
                     next_state = IFG;

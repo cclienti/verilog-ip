@@ -23,7 +23,8 @@
 // clock by clock against that record, so the preamble, the SFD, the
 // payload order, the frame lengths and the place of every error byte
 // are all checked. The same monitor checks the inter-frame gap on every
-// tx_en rise, and that tx_er never shows without tx_en. An rgmii_mac_rx
+// tx_en rise, never under 12 clocks and exactly 12 when the next frame
+// was presented at once, and that tx_er never shows without tx_en. An rgmii_mac_rx
 // instance loops the wire back to an AXI stream as an interoperability
 // check: it must recover exactly the payload, tlast included, and flag
 // the frames that were cut short.
@@ -42,6 +43,7 @@ module rgmii_mac_tx_tb;
     localparam int NB_FRAMES  = 700;
     localparam int MAX_BYTES  = 1600;
     localparam int IFG_CLOCKS = 12;   // 96 bit times, 8 bits per clock
+    localparam int GAP_SAT    = 20;   // where the gap counter stops
 
     localparam int KIND_GOOD       = 0;
     localparam int KIND_UNDERFLOW  = 1;
@@ -209,7 +211,9 @@ module rgmii_mac_tx_tb;
     //----------------------------------------------------------------
     // Wire monitor
     //----------------------------------------------------------------
-    integer gap        = IFG_CLOCKS;  // clocks of tx_en low, saturating
+    integer gap        = GAP_SAT;     // clocks of tx_en low, saturating
+    logic   at_once    = 1'b0;        // frames are presented back to back
+    integer exact_gaps = 0;           // gaps checked against the exact value
     logic   in_frame   = 1'b0;        // between the first and last byte of a frame
 
     always @(posedge clock) begin
@@ -222,6 +226,14 @@ module rgmii_mac_tx_tb;
             if (!in_frame && gap < IFG_CLOCKS) begin
                 $display("ERROR: inter-frame gap of %0d clocks at %0t", gap, $time);
                 errors = errors + 1;
+            end
+            // A frame that was waiting follows the minimum gap exactly
+            if (!in_frame && at_once && wire_checked > 0) begin
+                exact_gaps = exact_gaps + 1;
+                if (gap != IFG_CLOCKS) begin
+                    $display("ERROR: gap of %0d clocks before a waiting frame at %0t", gap, $time);
+                    errors = errors + 1;
+                end
             end
             gap = 0;
 
@@ -248,7 +260,7 @@ module rgmii_mac_tx_tb;
                 errors   = errors + 1;
                 in_frame = 1'b0;
             end
-            if (gap < IFG_CLOCKS) gap = gap + 1;
+            if (gap < GAP_SAT) gap = gap + 1;
         end
     end
 
@@ -308,12 +320,22 @@ module rgmii_mac_tx_tb;
         repeat (4) @(negedge clock);
 
         // Every length, the next frame presented at once
+        at_once = 1'b1;
         for (int len = 1; len <= 80; len++) begin
             send_frame(KIND_GOOD, len, 0);
             sent = sent + 1;
         end
         send_frame(KIND_GOOD, 1518, 0);
         sent = sent + 1;
+        send_frame(KIND_GOOD, 60, 0);
+        sent = sent + 1;
+        // The last of them is on the wire before the random ones start
+        repeat (100) @(negedge clock);
+        at_once = 1'b0;
+        if (exact_gaps != 81) begin
+            $display("ERROR: %0d gaps checked before a waiting frame, 81 expected", exact_gaps);
+            errors = errors + 1;
+        end
 
         // Every kind, at random
         while (sent < NB_FRAMES) begin

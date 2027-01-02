@@ -35,8 +35,12 @@ Parameters
 ----------
 
 None. The preamble length (8 bytes with the SFD) and the inter-frame
-gap (12 clocks) are fixed by the standard; the gap on the wire is 13
-clocks, the registered outputs adding one.
+gap (12 clocks) are fixed by the standard. A frame that is already
+waiting follows the previous one by exactly those 12 clocks. It was 13
+until 2027-01-02, one clock being spent idle after the gap: on a board
+that echoes on its receive clock, that one byte time per frame made it
+send slower than a saturated link fed it, and it dropped about one
+datagram in a thousand (measured on the XCKU5P-FMC bring-up).
 
 Signals
 -------
@@ -54,10 +58,11 @@ Testing
 
 ``rgmii_mac_tx_tb`` records every byte expected on the wire before a
 frame is driven and compares ``txd``, ``tx_en`` and ``tx_er`` with that
-record clock by clock; it checks the gap on every rise of ``tx_en``. An
+record clock by clock; it checks the gap on every rise of ``tx_en``,
+at least 12 clocks and exactly 12 for the 81 frames presented at once. An
 ``rgmii_mac_rx`` loops the wire back and must recover each frame, the
-ones cut short flagged. 700 frames: every length from 1 to 80 bytes
-and one of 1518, each presented as soon as the previous one ends, then
+ones cut short flagged. 700 frames: every length from 1 to 80 bytes,
+one of 1518 and one of 60, each presented as soon as the previous one ends, then
 at random a whole frame, ``axi_tvalid`` dropped mid-frame, ``axi_tuser``
 on a beat in the middle, on the last one, or on the first.
 
